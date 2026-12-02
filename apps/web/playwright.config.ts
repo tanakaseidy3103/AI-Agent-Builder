@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const python = process.platform === "win32" ? ".venv\\Scripts\\python.exe" : ".venv/bin/python";
+// AAB_PYTHON: another interpreter for the API, e.g. when Windows Smart App Control blocks the venv launcher
+const python = process.env.AAB_PYTHON ?? (process.platform === "win32" ? ".venv\\Scripts\\python.exe" : ".venv/bin/python");
 
 /**
  * Browser tests run against the REAL frontend and backend.

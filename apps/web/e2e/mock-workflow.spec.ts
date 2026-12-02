@@ -21,7 +21,8 @@ const OUT = join(ROOT, "test-results");
 const SHOTS = join(OUT, "screenshots");
 const EXPORT = join(OUT, "export");
 const PROJECT = join(OUT, "external-project");
-const PYTHON = join(ROOT, "apps", "api", ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+// AAB_PYTHON: same override as playwright.config.ts (the installed Skill's CLI needs only the standard library)
+const PYTHON = process.env.AAB_PYTHON ?? join(ROOT, "apps", "api", ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const PROMPT = "Create a Python Skill that analyzes Python source files, identifies potential bugs, and produces useful improvement suggestions.";
 const ROUTES = ["overview", "studio", "agents", "code", "projects", "evaluations", "integrations", "settings"] as const;
 const VIEWPORTS = { "1920x1080": { width: 1920, height: 1080 }, "1366x768": { width: 1366, height: 768 },

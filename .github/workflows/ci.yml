@@ -1,8 +1,11 @@
 name: CI
 on:
+  # every branch: the default branch is feature/phase1-compiler-reliability and there is no `main`, so pushes to the
+  # branches actually in use never ran CI before (2026-12 audit)
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   api:
