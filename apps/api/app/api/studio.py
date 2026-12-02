@@ -28,6 +28,8 @@ class GenerateIn(BaseModel):
     kind: Literal["auto", "instructions", "code"] = "auto"
     spec: dict | None = None  # plan from POST /skills/plan, possibly edited by the user
     model: str | None = Field(default=None, max_length=200)  # one of GET /studio/models; None = server default
+    # "Refine": add a new version to the Skill of this version. Without it the job always creates a new Skill.
+    refine_version_id: str | None = Field(default=None, max_length=32)
 
 
 def _plan_preview(spec: dict) -> dict:
@@ -103,9 +105,15 @@ def generate(body: GenerateIn, bg: BackgroundTasks, s: Session = Depends(get_ses
         # every job holds the local model/GPU for minutes; unbounded queueing exhausts the machine
         raise HTTPException(429, f"{running} generation(s) already running; try again when one finishes",
                             headers={"Retry-After": "30"})
+    target = None
+    if body.refine_version_id:
+        base = _get_version(s, body.refine_version_id)
+        if base.manifest.get("origin") == "reference":
+            raise HTTPException(409, "reference Skills are human-written and cannot be refined by generation")
+        target = base.skill_id
     provider = _provider_for(body.model, provider)
     job = GenerationJob(prompt=body.prompt.strip(), requested_kind=None if body.kind == "auto" else body.kind,
-                        approved_spec=body.spec)
+                        approved_spec=body.spec, target_skill_id=target)
     s.add(job)
     audit(s, "skill.generate.requested", job.id, provider=provider.name)
     s.commit()

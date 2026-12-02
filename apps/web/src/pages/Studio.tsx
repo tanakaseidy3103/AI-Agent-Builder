@@ -13,7 +13,8 @@ import { Session, type Request } from "../workspace/Session";
 
 type Pane = "session" | "result";
 type RightView = "agent" | "result";
-export interface Draft { text: string; n: number }
+/** target: the version whose Skill a refinement adds a version to (none = a new Skill). */
+export interface Draft { text: string; n: number; target?: { versionId: string; slug: string } }
 
 // A reload during a run must not lose the conversation: keep its job ids (this tab only); all data is re-fetched live.
 const KEY = "aab.studio.requests";

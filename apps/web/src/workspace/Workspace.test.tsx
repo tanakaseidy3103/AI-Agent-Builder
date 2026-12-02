@@ -16,6 +16,7 @@ let deleted: string[] = [];
 const skillRows = [{ id: "s1", slug: "react-perf", name: "React Perf", description: "Finds perf issues", versions: 1,
   latest: { id: "v1", skill_id: "s1", slug: "react-perf", version: "0.1.0", kind: "code", status: "verified", file_count: 2, created_at: "2026-11-06T08:00:20Z" } }];
 let projectCalls: string[] = [];
+let generateBodies: { prompt: string; refine_version_id?: string }[] = [];
 const report = {
   status: "verified", duration_ms: 900, failure_category: "none", repair_rounds: 0,
   static: { passed: 1, failed: 0, warnings: 0, checks: [{ id: "manifest.schema", status: "pass", message: "ok", hint: null }] },
@@ -51,6 +52,7 @@ const events = [
 function router(url: string, init?: RequestInit) {
   if (url === "/api/studio/skills/generate" && init?.method === "POST") {
     const body = JSON.parse(String(init.body));
+    generateBodies.push(body);
     if (body.prompt.includes("FAIL")) return json({ detail: "Ollama unreachable" }, 500);
     return json({ id: "j1", status: "draft", stages: [] }, 202);
   }
@@ -98,6 +100,7 @@ beforeEach(() => {
   jobPolls = 0;
   deleted = [];
   projectCalls = [];
+  generateBodies = [];
   current = version;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => router(url, init)));
 });
@@ -178,6 +181,28 @@ it("explains a policy failure, why the sandbox did not run, and blocks export", 
   fireEvent.click(screen.getByRole("tab", { name: "Export" }));
   expect(screen.getAllByRole("alert").some((a) => a.textContent?.includes("cannot be exported"))).toBe(true);
   expect(screen.queryByText("Download project (ZIP)")).toBeNull();
+});
+
+it("Refine sends the refined version as the target; cancelling it creates a new agent instead", async () => {
+  renderStudio();
+  await createFromTemplate();
+  expect(generateBodies[0].refine_version_id).toBeUndefined();                 // a plain request never targets a Skill
+  fireEvent.click(screen.getByRole("button", { name: "Refine (add a correction)" }));
+  expect(screen.getByTestId("refine-target").textContent).toContain("Creates a new version of react-perf");
+  const box = screen.getByLabelText("Describe the agent you want") as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: `${box.value}report line numbers too` } });
+  fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
+  await vi.waitFor(() => expect(generateBodies).toHaveLength(2));
+  expect(generateBodies[1].refine_version_id).toBe("v1");
+  expect(screen.queryByTestId("refine-target")).toBeNull();                    // the target is used once
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Refine (add a correction)" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Create a new agent instead" }));
+  expect(screen.queryByTestId("refine-target")).toBeNull();
+  fireEvent.change(box, { target: { value: `${box.value}as a separate agent` } });
+  fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
+  await vi.waitFor(() => expect(generateBodies).toHaveLength(3));
+  expect(generateBodies[2].refine_version_id).toBeUndefined();
 });
 
 it("shows an honest error when generation cannot start", async () => {

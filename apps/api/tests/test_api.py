@@ -189,6 +189,40 @@ def test_instruction_skill_runs_via_llm(client, fake, api_key):
     assert "type(scope)" in fake.calls[-1][0]  # system prompt = SKILL.md body
 
 
+def test_refine_through_the_api_adds_a_version_and_a_plain_request_does_not(client, fake):
+    v1 = _generate(client, fake, [SPEC_INSTR], "Write commit messages from diffs")
+    fake.responses = [SPEC_INSTR]
+    job = client.post("/studio/skills/generate", json={"prompt": "Write commit messages, shorter", "refine_version_id": v1}).json()
+    v2 = client.get(f"/studio/jobs/{job['id']}").json()["skill_version_id"]
+    v3 = _generate(client, fake, [SPEC_INSTR], "Something else the model also named Commit Message Writer")
+    d1, d2, d3 = (client.get(f"/studio/versions/{v}").json() for v in (v1, v2, v3))
+    assert d1["skill_id"] == d2["skill_id"] != d3["skill_id"]
+    assert (d2["slug"], d2["version"], d3["slug"]) == ("commit-message-writer", "0.2.0", "commit-message-writer-2")
+    assert client.post("/studio/skills/generate", json={"prompt": "refine a version that does not exist",
+                                                        "refine_version_id": "0" * 32}).status_code == 404
+
+
+def test_reference_skills_cannot_be_refined_and_keep_their_public_slug(client, fake, factory, api_key):
+    from app.models import Skill, SkillVersion
+    with factory() as s:  # a reference Skill, plus a generated version stored under its slug by a pre-fix database
+        ref = Skill(slug="python-code-analyzer", name="Python Code Analyzer", description="ref")
+        s.add(ref)
+        s.flush()
+        common = {"input_schema": {"type": "object"}, "output_schema": {"type": "object"}, "name": "P", "description": "d"}
+        rv = SkillVersion(skill_id=ref.id, version="1.0.0", kind="instructions", status="validated", storage_key="r",
+                          file_count=1, manifest={"id": "python-code-analyzer", "origin": "reference", **common})
+        s.add(rv)
+        s.flush()
+        s.add(SkillVersion(skill_id=ref.id, version="0.2.0", kind="instructions", status="validated", storage_key="g",
+                           file_count=1, manifest={"id": "python-code-analyzer", "origin": "generated", **common}))
+        s.commit()
+        ref_version = rv.id
+    r = client.post("/studio/skills/generate", json={"prompt": "refine the reference skill please", "refine_version_id": ref_version})
+    assert r.status_code == 409
+    got = client.get("/v1/skills/python-code-analyzer", headers={"Authorization": f"Bearer {api_key}"}).json()
+    assert got["version"] == "1.0.0"  # before the fix: the newer generated 0.2.0 was served
+
+
 def test_studio_is_local_only():
     from fastapi import HTTPException, Request
     req = Request({"type": "http", "client": ("203.0.113.5", 1234), "headers": []})

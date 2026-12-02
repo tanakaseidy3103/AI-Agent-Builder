@@ -31,7 +31,7 @@ export function App() {
   }, [drawer]);
 
   const newAgent = () => { clearStudioSession(); setStudioKey((k) => k + 1); setDraft(undefined); setDrawer(false); go("studio"); requestAnimationFrame(() => document.getElementById("prompt")?.focus()); };
-  const edit = (text: string) => { setDraft((d) => ({ text, n: (d?.n ?? 0) + 1 })); go("studio"); };
+  const edit = (text: string, target?: Draft["target"]) => { setDraft((d) => ({ text, target, n: (d?.n ?? 0) + 1 })); go("studio"); };
   const page = route.page;
 
   return (

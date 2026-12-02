@@ -47,6 +47,10 @@ class GenerationJob(Base):
     requested_kind: Mapped[str | None] = mapped_column(String(16))  # None = let the model decide
     status: Mapped[str] = mapped_column(String(16), default="draft")  # draft | generating | completed | failed
     approved_spec: Mapped[dict | None] = mapped_column(JSON)  # plan reviewed by the user; skips the analyze LLM call
+    # The Skill this job adds a version to (the user chose "Refine" on it). None = always a NEW Skill with its own slug:
+    # identity is never inferred from the name the model picked (2026-12 audit: unrelated requests merged into one Skill).
+    # Plain id, no foreign key: deleting a Skill keeps its jobs as history.
+    target_skill_id: Mapped[str | None] = mapped_column(String(32))
     stage: Mapped[str | None] = mapped_column(String(32))
     stages: Mapped[list] = mapped_column(JSON, default=list)  # [{name, status, detail, duration_ms}]
     error: Mapped[str | None] = mapped_column(Text)

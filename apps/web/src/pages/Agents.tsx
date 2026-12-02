@@ -10,7 +10,9 @@ import { Button, Empty, ErrorNote, PageHeader, StatusPill, card, field } from ".
 import { Ladder } from "../workspace/Ladder";
 import { when } from "./Overview";
 
-export function Agents({ onEdit }: { onEdit: (text: string) => void }) {
+type OnEdit = (text: string, target?: { versionId: string; slug: string }) => void;
+
+export function Agents({ onEdit }: { onEdit: OnEdit }) {
   const t = useT();
   const skills = useQuery({ queryKey: ["skills"], queryFn: () => api<SkillRow[]>("/studio/skills") });
   const evals = useQuery({ queryKey: ["evaluations"], queryFn: () => api<EvalSkill[]>("/studio/evaluations") });
@@ -70,7 +72,7 @@ export function Agents({ onEdit }: { onEdit: (text: string) => void }) {
 }
 
 function AgentCard({ s, ev, prompt, onEdit, onDelete }: {
-  s: SkillRow; ev?: EvalSkill["versions"][number]; prompt?: string; onEdit: (text: string) => void; onDelete: () => void;
+  s: SkillRow; ev?: EvalSkill["versions"][number]; prompt?: string; onEdit: OnEdit; onDelete: () => void;
 }) {
   const t = useT();
   const qc = useQueryClient();
@@ -104,7 +106,8 @@ function AgentCard({ s, ev, prompt, onEdit, onDelete }: {
       {test.data && <p className="text-xs text-mute" role="status">{t("ag.tested", { status: test.data.status })}</p>}
       <div className="mt-auto flex flex-wrap gap-1.5 border-t border-line pt-3">
         <Button size="sm" onClick={() => go("code", v.id)}><CodeI size={13} />{t("ag.open")}</Button>
-        <Button size="sm" variant="quiet" onClick={() => onEdit(prompt ? `${prompt}\n\n${t("chat.correction")}: ` : `${s.description}\n\n${t("chat.correction")}: `)}>
+        <Button size="sm" variant="quiet" onClick={() => onEdit(prompt ? `${prompt}\n\n${t("chat.correction")}: ` : `${s.description}\n\n${t("chat.correction")}: `,
+          ev?.origin === "reference" ? undefined : { versionId: v.id, slug: s.slug })}>
           <Pencil size={13} />{t("ag.edit")}</Button>
         <Button size="sm" variant="quiet" disabled={test.isPending} onClick={() => test.mutate()}><Flask size={13} />{test.isPending ? t("ag.testing") : t("ag.test")}</Button>
         <Button size="sm" variant="quiet" disabled={!exportable} title={exportable ? undefined : t("export.blocked")} onClick={() => go("code", v.id, "export")}>

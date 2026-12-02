@@ -73,6 +73,19 @@ def test_syntax_error_detected():
     "def run(d):\n    return ().__class__.__bases__[0].__subclasses__()",
     "def run(d):\n    return globals()",
     "def run(d):\n    m = d.get('m', 'w')\n    open('/x', m)\n    return {}",
+    # bypasses that passed static validation before the 2026-12 audit (static probe: each reported no failure)
+    "import sys\ndef run(d):\n    sys.modules['o' + 's'].system('ls')\n    return {}",
+    "from sys import modules\ndef run(d):\n    modules['os'].system('ls')\n    return {}",
+    "import asyncio\ndef run(d):\n    asyncio.run(asyncio.open_connection('example.invalid', 80))\n    return {}",
+    "import xmlrpc.client\ndef run(d):\n    xmlrpc.client.ServerProxy('http://example.invalid').ping()\n    return {}",
+    "import pickle\ndef run(d):\n    return pickle.loads(bytes.fromhex(d['t']))",
+    "import runpy\ndef run(d):\n    runpy.run_path('x.py')\n    return {}",
+    "import sqlite3\ndef run(d):\n    sqlite3.connect('x.db').execute('create table t(a)')\n    return {}",
+    "import zipfile\ndef run(d):\n    zipfile.ZipFile('x.zip', 'w').writestr('a', 'b')\n    return {}",
+    "import threading\ndef run(d):\n    threading.Thread(target=print).start()\n    return {}",
+    "from concurrent.futures import ThreadPoolExecutor\ndef run(d):\n    ThreadPoolExecutor().submit(print)\n    return {}",
+    "import gc\ndef run(d):\n    return {'n': len(gc.get_objects())}",
+    "def run(d):\n    return {'t': '{0.__class__.__init__}'.format(d)}",
 ])
 def test_policy_blocks_dangerous_or_undeclared_code(src):
     assert statuses(code_package() | {"scripts/main.py": src})["python.policy:scripts/main.py"] == "fail"
@@ -83,6 +96,8 @@ def test_policy_blocks_dangerous_or_undeclared_code(src):
     "def run(d):\n    return {'t': 'a-b'.replace('-', '_')}",
     "def run(d):\n    with open('/tmp/x', encoding='utf-8') as f:\n        return {'t': f.read()}",
     "def run(d):\n    return {'n': type(d).__name__}",
+    "def run(d):\n    return {'t': '{0} at line {1}: {name}'.format('a.py', 3, name='x')}",  # plain format fields stay allowed
+    "import sys\ndef run(d):\n    return {'v': sys.version_info[0]}",  # sys itself stays allowed
 ])
 def test_policy_keeps_legitimate_code_passing(src):
     assert statuses(code_package() | {"scripts/main.py": src})["python.policy:scripts/main.py"] == "pass"

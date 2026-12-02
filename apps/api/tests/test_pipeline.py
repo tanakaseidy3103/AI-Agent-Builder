@@ -2,8 +2,8 @@
 import json
 import pytest
 
-from app.llm import LLMError
-from app.models import AgentEventRow, GenerationJob, SkillVersion, ValidationRun
+from app.llm import FakeProvider, LLMError
+from app.models import AgentEventRow, GenerationJob, Skill, SkillVersion, ValidationRun
 from app.skills import sandbox, storage
 from app.skills.pipeline import STAGES, extract_blocks, run_generation
 from tests.fixtures import CASES, CODE_RESPONSES, CODE_SCRIPT, CODE_TEST, SPEC_CODE, SPEC_INSTR, fenced
@@ -186,12 +186,106 @@ def test_approved_plan_skips_analysis_call(factory, fake, sbx):
     assert v.status == "verified" and len(fake.calls) == 3
 
 
-def test_same_name_creates_new_version_not_overwrite(factory, fake, sbx):
+def test_refine_adds_a_new_version_to_the_chosen_skill_never_overwriting(factory, fake, sbx):
     fake.responses = [SPEC_INSTR, SPEC_INSTR]
     _, v1 = _run(factory, fake, "commit messages one two")
-    _, v2 = _run(factory, fake, "commit messages three four")
+    _, v2 = _run(factory, fake, "commit messages three four", target_skill_id=v1.skill_id)
     assert (v1.version, v2.version) == ("0.1.0", "0.2.0")
     assert v1.skill_id == v2.skill_id and v1.storage_key != v2.storage_key
+
+
+def test_same_model_chosen_name_without_refine_creates_a_separate_skill(factory, fake, sbx):
+    # 2026-12 audit: "summarize nginx logs" and "detect bank fraud" both named "Log Analyzer" by the model became
+    # versions of ONE Skill. Identity now comes from the user's choice, never from the model's name.
+    fake.responses = [SPEC_INSTR, SPEC_INSTR]
+    _, v1 = _run(factory, fake, "commit messages one two")
+    _, v2 = _run(factory, fake, "an unrelated request that the model named the same")
+    assert v1.skill_id != v2.skill_id
+    assert (v1.manifest["id"], v2.manifest["id"]) == ("commit-message-writer", "commit-message-writer-2")
+    assert v2.version == "0.1.0" and storage.read_package(v2.storage_key)["SKILL.md"].count("name: commit-message-writer-2") == 1
+
+
+def test_generated_skill_never_takes_a_reference_slug(factory, fake, sbx):
+    fake.responses = [{**SPEC_INSTR, "name": "Python Code Analyzer"}]
+    _, v = _run(factory, fake)
+    assert v.manifest["id"] == "python-code-analyzer-2"  # python-code-analyzer belongs to skills/reference
+
+
+def test_refining_a_reference_skill_or_a_deleted_one_fails_honestly(factory, fake, sbx):
+    with factory() as s:
+        ref = Skill(slug="python-code-analyzer", name="Python Code Analyzer", description="ref")
+        s.add(ref)
+        s.flush()
+        s.add(SkillVersion(skill_id=ref.id, version="1.0.0", kind="instructions", status="validated",
+                           manifest={"id": "python-code-analyzer", "origin": "reference"}, storage_key="x", file_count=1))
+        s.commit()
+        ref_id = ref.id
+    fake.responses = [SPEC_INSTR, SPEC_INSTR]
+    job, v = _run(factory, fake, target_skill_id=ref_id)
+    assert job.status == "failed" and "reference Skills" in job.error and v is None
+    job, v = _run(factory, fake, target_skill_id="0" * 32)
+    assert job.status == "failed" and "no longer exists" in job.error and v is None
+
+
+def test_next_version_follows_the_highest_version_not_the_count(factory, fake, sbx):
+    fake.responses = [SPEC_INSTR, SPEC_INSTR]
+    _, v1 = _run(factory, fake)
+    with factory() as s:  # a gap, e.g. 0.5.0 imported by hand
+        s.add(SkillVersion(skill_id=v1.skill_id, version="0.5.0", kind="instructions", status="validated",
+                           manifest={"id": v1.manifest["id"]}, storage_key="y", file_count=1))
+        s.commit()
+    _, v2 = _run(factory, fake, target_skill_id=v1.skill_id)
+    assert v2.version == "0.6.0"
+
+
+@pytest.mark.parametrize("refine", [False, True])
+def test_concurrent_generations_of_the_same_skill_both_complete(factory, fake, sbx, monkeypatch, refine):
+    """Scenario S of the 2026-12 audit: job B stores its version while job A is between 'specify' (identity chosen)
+    and 'package' (insert). A used to fail with UNIQUE constraint + the raw SQL; now it takes the next free identity."""
+    from app.skills import pipeline
+    base = None
+    if refine:
+        fake.responses = [SPEC_INSTR]
+        _, first = _run(factory, fake)
+        base = first.skill_id
+    real, calls = pipeline.full_validation, {"n": 0}
+
+    def interleave(files, model=None, on_static=None):
+        calls["n"] += 1
+        if calls["n"] == 1:  # inside job A: run job B to completion
+            _run(factory, FakeProvider([SPEC_INSTR]), "job B of the race", target_skill_id=base)
+        return real(files, model, on_static=on_static)
+
+    monkeypatch.setattr(pipeline, "full_validation", interleave)
+    fake.responses = [SPEC_INSTR]
+    job_a, va = _run(factory, fake, "job A of the race", target_skill_id=base)
+    assert job_a.status == "completed", job_a.error
+    with factory() as s:
+        versions = {(v.manifest["id"], v.version) for v in s.query(SkillVersion)}
+        report = s.query(ValidationRun).filter_by(skill_version_id=va.id).one().report
+    assert len(versions) == (3 if refine else 2)  # nothing overwritten, every job stored its own version
+    if refine:
+        assert (va.manifest["id"], va.version) == ("commit-message-writer", "0.3.0") and va.skill_id == base
+    else:
+        assert va.manifest["id"] == "commit-message-writer-2"
+    assert report["identity_reallocated"]
+    pkg = storage.read_package(va.storage_key)
+    assert json.loads(pkg["manifest.json"])["version"] == va.version  # files re-rendered with the new identity
+
+
+def test_database_errors_never_reach_the_user_with_their_sql(factory, fake, sbx, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+    from app.skills import pipeline
+
+    def boom(*a, **k):
+        raise OperationalError("INSERT INTO validation_runs VALUES ('secret-param')", {}, Exception("db down"))
+    monkeypatch.setattr(pipeline.ValidationRun, "from_report", boom)
+    fake.responses = [SPEC_INSTR]
+    job, v = _run(factory, fake)
+    assert job.status == "failed" and v is None
+    assert "internal database error (OperationalError)" in job.error
+    assert "INSERT" not in job.error and "secret-param" not in job.error
+    assert all("INSERT" not in (st.get("detail") or "") for st in job.stages)
 
 
 def test_repair_cannot_replace_failing_assertions_with_trivial_tests(factory, fake, monkeypatch):

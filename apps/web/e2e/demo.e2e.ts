@@ -76,14 +76,16 @@ test("visitors are isolated: a second browser does not see the first visitor's S
   await page.getByRole("button", { name: "Create agent" }).click();
   await expect(page.getByText(/is verified/)).toBeVisible({ timeout: 180_000 });
   await page.goto("/#/agents");
-  await expect(page.getByTestId("agent-react-performance-analyzer")).toBeVisible();
+  // every generation is its own Skill, so a name another visitor already used gets a suffix (react-performance-analyzer-2)
+  const mine = /^agent-react-performance-analyzer(-\d+)?$/;
+  await expect(page.getByTestId(mine)).toHaveCount(1);
   // visitor B: new storage = new anonymous session
   const other = await browser.newContext();
   const p2 = await other.newPage();
   await p2.goto("/#/agents");
   await expect(p2.getByTestId("demo-banner")).toHaveAttribute("data-state", "ok");
   await p2.waitForLoadState("networkidle");
-  await expect(p2.getByTestId("agent-react-performance-analyzer")).toHaveCount(0);
+  await expect(p2.getByTestId(mine)).toHaveCount(0);
   await other.close();
 });
 

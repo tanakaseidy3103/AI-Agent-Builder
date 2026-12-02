@@ -24,7 +24,20 @@ FORBIDDEN_MODULES = {
     "subprocess", "socket", "ctypes", "multiprocessing", "urllib", "http", "ftplib",
     "smtplib", "ssl", "requests", "pty", "signal", "resource", "importlib", "webbrowser",
     "shutil", "tempfile", "builtins",
+    # 2026-12 audit (static probe): each of these passed the policy although it reaches the network, runs other code,
+    # deserializes arbitrary objects, writes files or starts concurrent work. Exported Skills run OUTSIDE the sandbox.
+    "asyncio", "xmlrpc", "socketserver", "poplib", "imaplib", "nntplib", "selectors", "select",  # network
+    "pickle", "marshal", "shelve", "dbm", "copyreg",  # arbitrary object deserialization
+    "runpy", "code", "codeop", "zipimport",  # executing other code
+    "sqlite3", "zipfile", "tarfile", "mmap",  # file writes / raw memory
+    "threading", "_thread", "concurrent",  # background work that outlives run()
+    "gc", "inspect",  # object-graph and frame introspection
+    "fcntl", "msvcrt", "winreg", "_winapi", "nt", "posix",  # OS internals
 }
+# sys attributes that reach other modules or frames: sys.modules["o" + "s"].system(...) passed before the audit.
+FORBIDDEN_SYS_ATTRS = {"modules", "_getframe", "settrace", "setprofile", "addaudithook", "meta_path", "path_hooks"}
+# '{0.__class__.__init__}'.format(x) walks attributes without an ast.Attribute node.
+FORMAT_DUNDER = re.compile(r"\{[^{}]*\.__\w+__")
 # Modules whose attributes must not be reached indirectly via getattr(os, "sys" + "tem") and similar.
 SENSITIVE_MODULES = {"os", "sys", "builtins", "shutil", "subprocess", "io", "pathlib"}
 # Escape hatches from the AST view: frame/globals/builtins introspection reaches anything the policy forbids.
@@ -92,6 +105,12 @@ def _forbidden_usage(tree: ast.AST) -> list[str]:
         if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "os":
             # `from os import system` used to pass: only the os.<attr> spelling was checked
             found += [f"os.{a.name}" for a in node.names if a.name in FORBIDDEN_OS_ATTRS or a.name == "*"]
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "sys" and node.attr in FORBIDDEN_SYS_ATTRS:
+            found.append(f"sys.{node.attr}")
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "sys":
+            found += [f"sys.{a.name}" for a in node.names if a.name in FORBIDDEN_SYS_ATTRS or a.name == "*"]
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and FORMAT_DUNDER.search(node.value):
+            found.append("format string reaching a dunder attribute")
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("getattr", "setattr", "delattr")
                 and node.args and isinstance(node.args[0], ast.Name) and node.args[0].id in SENSITIVE_MODULES):
             found.append(f"{node.func.id}({node.args[0].id}, ...)")

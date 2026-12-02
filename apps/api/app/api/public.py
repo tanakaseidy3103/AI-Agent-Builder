@@ -36,6 +36,10 @@ def _runnable_version(s: Session, slug: str, version: str | None) -> SkillVersio
     if sk is None:
         raise HTTPException(404, f"skill '{slug}' not found")
     candidates = [v for v in reversed(sk.versions) if v.status in RUNNABLE[v.kind]]
+    # A slug owned by a human-written reference Skill only ever serves reference versions. Databases created before
+    # the 2026-12 fix can hold generated versions under such a slug; they must not displace the reference.
+    if any(v.manifest.get("origin") == "reference" for v in sk.versions):
+        candidates = [v for v in candidates if v.manifest.get("origin") == "reference"]
     if version:
         candidates = [v for v in candidates if v.version == version]
     if not candidates:

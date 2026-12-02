@@ -12,7 +12,9 @@ import { JOURNEY } from "./agents";
 import { taskOf } from "./Office";
 import type { Draft } from "../pages/Studio";
 
-export interface Request { jobId: string; prompt: string; kind: string; model?: string }
+/** refine_version_id: the request adds a version to that version's Skill ("Refine"); absent = a new Skill. */
+export interface Request { jobId: string; prompt: string; kind: string; model?: string; refine_version_id?: string }
+type RefineTarget = { versionId: string; slug: string };
 
 const SAMPLES: Record<"en" | "ja", { title: string; prompt: string }[]> = {
   en: [
@@ -49,23 +51,27 @@ export function Session({ requests, onSubmit, onOpen, openId, draft, onAwaitingA
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const [reviewFirst, setReviewFirst] = useState(false);
-  type Ask = { prompt: string; kind: string; model?: string };
+  type Ask = { prompt: string; kind: string; model?: string; refine_version_id?: string };
   const [pending, setPending] = useState<(PlanOut & { ask: Ask }) | null>(null);
+  const [refine, setRefine] = useState<RefineTarget | null>(null);
   const start = useMutation({
     mutationFn: (r: Ask & { spec?: PlanOut["spec"] }) => api<Job>("/studio/skills/generate", { method: "POST", body: JSON.stringify(r) }),
-    onSuccess: (j, r) => { onSubmit({ jobId: j.id, prompt: r.prompt, kind: r.kind, model: r.model }); setPrompt(""); setPending(null); },
+    onSuccess: (j, r) => {
+      onSubmit({ jobId: j.id, prompt: r.prompt, kind: r.kind, model: r.model, refine_version_id: r.refine_version_id });
+      setPrompt(""); setPending(null); setRefine(null);
+    },
   });
   const planner = useMutation({
     mutationFn: (r: Ask) => api<PlanOut>("/studio/skills/plan", { method: "POST", body: JSON.stringify(r) }),
     onSuccess: (p, ask) => setPending({ ...p, ask }),
   });
   useEffect(() => { onAwaitingApproval?.(!!pending); }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (draft) { setPrompt(draft.text); inputRef.current?.focus(); } }, [draft?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (draft) { setPrompt(draft.text); setRefine(DEMO ? null : draft.target ?? null); inputRef.current?.focus(); } }, [draft?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" }); }, [requests.length, !!pending]);
   const busy = start.isPending || planner.isPending;
   const submit = () => {
     if (prompt.trim().length < 10 || busy) return;
-    const ask = { prompt: prompt.trim(), kind, model: model || undefined };
+    const ask = { prompt: prompt.trim(), kind, model: model || undefined, refine_version_id: refine?.versionId };
     if (reviewFirst) planner.mutate(ask);
     else start.mutate(ask);
   };
@@ -113,8 +119,8 @@ export function Session({ requests, onSubmit, onOpen, openId, draft, onAwaitingA
           <ol className="space-y-8" aria-label={t("chat.title")}>
             {requests.map((r) => (
               <Turn key={r.jobId} req={r} onOpen={onOpen} openId={openId}
-                onRetry={() => start.mutate({ prompt: r.prompt, kind: r.kind, model: r.model })}
-                onRefine={() => { setPrompt(`${r.prompt}\n\n${t("chat.correction")}: `); setKind(r.kind); inputRef.current?.focus(); }} />
+                onRetry={() => start.mutate({ prompt: r.prompt, kind: r.kind, model: r.model, refine_version_id: r.refine_version_id })}
+                onRefine={(target) => { setPrompt(`${r.prompt}\n\n${t("chat.correction")}: `); setKind(r.kind); setRefine(DEMO ? null : target); inputRef.current?.focus(); }} />
             ))}
           </ol>
           {planner.isPending && <p className="text-sm text-mute" role="status">{t("plan.loading")}</p>}
@@ -147,6 +153,12 @@ export function Session({ requests, onSubmit, onOpen, openId, draft, onAwaitingA
               </Button>
             </div>
           </div>
+          {refine && (
+            <p className="flex flex-wrap items-center gap-2 text-[11.5px] text-mute" data-testid="refine-target">
+              <Pencil size={12} />{t("chat.refining", { slug: refine.slug })}
+              <button type="button" className="text-accent-ink underline-offset-2 hover:underline" onClick={() => setRefine(null)}>{t("chat.refineCancel")}</button>
+            </p>
+          )}
           <DemoCodeField />
           <p className="text-[11.5px] leading-snug text-faint">{t("chat.duration")}</p>
           <details className="group text-xs">
@@ -178,7 +190,7 @@ export function Session({ requests, onSubmit, onOpen, openId, draft, onAwaitingA
   );
 }
 
-function Turn({ req, onOpen, onRetry, onRefine, openId }: { req: Request; onOpen: (id: string, reveal?: boolean) => void; onRetry: () => void; onRefine: () => void; openId: string | null }) {
+function Turn({ req, onOpen, onRetry, onRefine, openId }: { req: Request; onOpen: (id: string, reveal?: boolean) => void; onRetry: () => void; onRefine: (target: RefineTarget) => void; openId: string | null }) {
   const t = useT();
   const job = useJob(req.jobId, true); // the turn owns its job's polling
   const j = job.data;
@@ -232,7 +244,7 @@ function Turn({ req, onOpen, onRetry, onRefine, openId }: { req: Request; onOpen
             )}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="primary" onClick={() => onOpen(v.id, true)}>{t("chat.openResult")}</Button>
-              <Button size="sm" onClick={onRefine}><Pencil size={13} />{t("chat.refine")}</Button>
+              <Button size="sm" onClick={() => onRefine({ versionId: v.id, slug: v.slug })}><Pencil size={13} />{t("chat.refine")}</Button>
               {v.status !== "verified" && <Button size="sm" variant="quiet" onClick={onRetry}><Retry size={13} />{t("chat.retry")}</Button>}
             </div>
             <UseAgent v={v} onView={() => onOpen(v.id, true)} />

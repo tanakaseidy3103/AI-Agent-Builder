@@ -9,11 +9,13 @@ app.skills.evaluation.full_validation, never by the model.
 """
 import hashlib
 import json
+import logging
 import re
 import time
 from collections.abc import Callable
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -24,6 +26,57 @@ from app.skills.evaluation import failures_text, full_validation
 from app.skills.package import Manifest, manifest_json, render_skill_md, slugify
 from app.skills.templates import CLI, how_to_run
 from app.skills.validation import MIN_EVAL_CASES, _schema_ok
+
+log = logging.getLogger(__name__)
+
+
+class PipelineError(RuntimeError):
+    """Expected failure whose message is safe to show the user."""
+
+
+def reserved_slugs() -> set[str]:
+    """Slugs owned by the human-written reference Skills: generated Skills never take them (2026-12 audit: a generated
+    instruction Skill named "Python Code Analyzer" became version 0.2.0 of the verified reference and was served on /v1)."""
+    from app.skills.reference import REFERENCE_DIR
+    out: set[str] = set()
+    if REFERENCE_DIR.is_dir():
+        for mf in REFERENCE_DIR.glob("*/manifest.json"):
+            try:
+                out.add(json.loads(mf.read_text(encoding="utf-8"))["id"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+    return out
+
+
+def next_version(skill: Skill) -> str:
+    """Next minor version after the highest stored one (not the count of versions)."""
+    best = (0, 0)
+    for v in skill.versions:
+        try:
+            major, minor, _ = (int(x) for x in v.version.split("."))
+        except ValueError:
+            continue
+        best = max(best, (major, minor))
+    return f"{best[0]}.{best[1] + 1}.0"
+
+
+def allocate_identity(s: Session, job: GenerationJob, name: str) -> tuple[Skill | None, str, str]:
+    """(existing Skill or None, slug, version). A job adds a version to an existing Skill only when the user chose it
+    (job.target_skill_id, set by "Refine"); otherwise it creates a new Skill whose slug is free and not reserved."""
+    if job.target_skill_id:
+        skill = s.get(Skill, job.target_skill_id)
+        if skill is None:
+            raise PipelineError("the Skill being refined no longer exists")
+        if any((v.manifest or {}).get("origin") == "reference" for v in skill.versions):
+            raise PipelineError("reference Skills are human-written and cannot receive generated versions")
+        return skill, skill.slug, next_version(skill)
+    base = slugify(name)[:58].strip("-") or "skill"  # room for a "-NN" suffix within the 64-character slug limit
+    taken = reserved_slugs() | set(s.scalars(select(Skill.slug).where(Skill.slug.like(f"{base}%"))))
+    slug, n = base, 2
+    while slug in taken:
+        slug, n = f"{base}-{n}", n + 1
+    return None, slug, "0.1.0"
+
 
 STAGES = ["analyze", "specify", "plan", "generate_files", "static_validation",
           "test_generation", "sandbox_tests", "evaluate", "report", "package"]
@@ -285,12 +338,18 @@ def run_generation(job_id: str, session_factory: Callable[[], Session], provider
             _pipeline(s, job, t, provider)
         except Exception as e:  # any failure must end the job as failed, never leave it 'generating'
             s.rollback()
+            if isinstance(e, SQLAlchemyError):
+                # database errors carry the SQL statement and its parameters: keep them in the server log only
+                log.exception("generation %s: database error", job_id)
+                msg = f"internal database error ({type(e).__name__}); details are in the server log"
+            else:
+                msg = str(e)
             job = s.get(GenerationJob, job_id)
             failed = job.stage or "analyze"
-            job.stages = [{**st, "status": "failed", "detail": str(e)[:500]} if st["name"] == failed else st for st in job.stages]
-            job.status, job.error = "failed", f"{failed}: {e}"[:2000]
-            audit(s, "skill.generate.failed", job_id, stage=failed, error=str(e)[:300])
-            emit_event(s, job_id, STAGE_ROLE.get(failed, "architect"), "failed", f"generation failed at {failed}: {str(e)[:200]}")
+            job.stages = [{**st, "status": "failed", "detail": msg[:500]} if st["name"] == failed else st for st in job.stages]
+            job.status, job.error = "failed", f"{failed}: {msg}"[:2000]
+            audit(s, "skill.generate.failed", job_id, stage=failed, error=msg[:300])
+            emit_event(s, job_id, STAGE_ROLE.get(failed, "architect"), "failed", f"generation failed at {failed}: {msg[:200]}")
             s.commit()
 
 
@@ -305,9 +364,7 @@ def _pipeline(s: Session, job: GenerationJob, t: Tracker, provider: LLMProvider)
                + ("; 1 schema repair" if spec.get("_schema_repaired") else ""))
 
     t.start("specify")
-    slug = slugify(str(spec.get("name") or "skill"))
-    skill = s.scalar(select(Skill).where(Skill.slug == slug))
-    version = "0.1.0" if skill is None else f"0.{len(skill.versions) + 1}.0"  # new version, never overwrite
+    skill, slug, version = allocate_identity(s, job, str(spec.get("name") or "skill"))  # new version, never overwrite
     m = build_manifest(spec, slug, version)
     instructions = str(spec.get("instructions") or m.description)
     # the spec's rules and error cases are part of the contract: document them in SKILL.md for the agent and the user
@@ -419,14 +476,31 @@ def _pipeline(s: Session, job: GenerationJob, t: Tracker, provider: LLMProvider)
     t.done("report", detail=f"status={status}; {crit}; repair rounds={rounds}")
 
     t.start("package")
-    if skill is None:
-        skill = Skill(slug=slug, name=m.name, description=m.description)
-        s.add(skill)
-        s.flush()
-    sv = SkillVersion(skill_id=skill.id, version=m.version, kind=m.kind, status=status,
-                      manifest=json.loads(files["manifest.json"]), storage_key="", file_count=len(files))
-    s.add(sv)
-    s.flush()
+    # Each round of a race stores exactly one of the colliding jobs, so N simultaneous jobs need N-1 retries
+    # (measured on Postgres with 4 threads: 3 attempts left one job failed).
+    attempts = 10
+    for attempt in range(attempts):
+        try:
+            if skill is None:
+                skill = Skill(slug=m.id, name=m.name, description=m.description)
+                s.add(skill)
+                s.flush()
+            sv = SkillVersion(skill_id=skill.id, version=m.version, kind=m.kind, status=status,
+                              manifest=json.loads(files["manifest.json"]), storage_key="", file_count=len(files))
+            s.add(sv)
+            s.flush()
+            break
+        except IntegrityError:
+            # 2026-12 audit: a concurrent job stored this slug or version between 'specify' and now, and this job used
+            # to fail with the raw SQL. Take the next free identity and re-render the files that embed it.
+            s.rollback()
+            if attempt == attempts - 1:
+                raise PipelineError("could not allocate a Skill version: too many concurrent generations") from None
+            skill, slug, version = allocate_identity(s, job, m.name)
+            report.setdefault("identity_reallocated", []).append(f"{m.id}@{m.version} -> {slug}@{version}")
+            m = m.model_copy(update={"id": slug, "version": version})
+            files = render_files(m, instructions, code, "", tests, cases if m.kind == "code" else None)
+    slug = m.id
     sv.storage_key = sv.id
     storage.write_package(sv.storage_key, files)
     s.add(ValidationRun.from_report(sv.id, status, report))
