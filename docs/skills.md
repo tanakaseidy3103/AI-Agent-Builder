@@ -48,7 +48,7 @@ extension allowlist; ≤50 files, ≤100 KB per file, ≤1 MB total.
 | # | Stage | What happens | LLM? |
 |---|---|---|---|
 | 1 | analyze | model returns a spec (structured output): name, description, kind, instructions, `rules`, `error_cases`, I/O schemas. The input must carry the data itself (`data["files"]` = path → text, or a string with a document), never paths. Skipped when the user approved a plan | yes |
-| 2 | specify | build `Manifest`; one spec repair if I/O schemas are invalid; new version if slug exists (never overwrite) | repair only |
+| 2 | specify | build `Manifest`; one spec repair if I/O schemas are invalid; identity: a new Skill with a free slug, or the next version of the Skill the user chose to refine (`refine_version_id`); reference slugs are reserved; never overwrite | repair only |
 | 3 | plan | deterministic file list from `kind` | no |
 | 4 | generate_files | model writes `scripts/main.py` (fenced code block); model writes eval cases **from the spec only**, constrained by the Skill's real `input_schema`, each with `expect.contains` | yes |
 | 5 | static_validation | every static check | no |

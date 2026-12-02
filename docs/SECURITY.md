@@ -19,13 +19,20 @@ Audit date: 2026-11-06, updated 2026-11-11 (security hardening audit). This desc
 | **Public `/v1` API** | Bearer API keys stored as SHA-256 hashes, revocable, rate limit per key, input and output validated against schemas, runs visible only to the key that created them | `test_api.py` |
 | **Export** | only `validated`/`verified` versions (HTTP 409 otherwise); install commands refuse to overwrite | `test_export_blocked_for_unvalidated`, Playwright `real.spec.ts` |
 | **Secrets in logs** | audit details with key/token/password/secret names are redacted; plaintext API keys are shown once and never stored | `models._redact` |
+| **Skill identity** (since 2026-12) | a generation creates a NEW Skill with a free slug unless the user chose "Refine" on an existing version (`refine_version_id`); the model's chosen name never merges requests. Slugs of the human-written reference Skills are reserved, references cannot be refined (409), and `/v1` serves only reference versions under a reference slug, also for databases created earlier | `test_same_model_chosen_name_without_refine_creates_a_separate_skill`, `test_generated_skill_never_takes_a_reference_slug`, `test_reference_skills_cannot_be_refined_and_keep_their_public_slug` |
+| **Concurrent generations** (since 2026-12) | a version/slug collision at package time takes the next free identity (up to 10 attempts) instead of failing; database errors are logged server-side and shown to the user without SQL or parameters | `test_concurrent_generations_of_the_same_skill_both_complete`, `test_database_errors_never_reach_the_user_with_their_sql`; Postgres, 4 threads (`TESTING.md`) |
 
 ## Not a security boundary (best effort only)
 
 - **Static validation** (import policy, forbidden calls, stdlib attribute check) is defense in depth. Since the
   2026-11 audit it also refuses `from os import <forbidden>`, `getattr(os|sys|builtins|shutil|…, …)`, `globals()`/`vars()`,
   frame/`__builtins__`/`__subclasses__` introspection, `shutil`/`tempfile`, pathlib write/delete methods and `open()`
-  with a write or non-literal mode. It is still an AST check of a dynamic language and can be bypassed by
+  with a write or non-literal mode. Since the 2026-12 audit it also refuses `sys.modules`/`sys._getframe` (the probe
+  passed `sys.modules['o'+'s'].system(...)`), network modules that were missing (`asyncio`, `xmlrpc`, `select`, …),
+  deserialization (`pickle`, `marshal`, `shelve`), running other code (`runpy`, `code`), file writers (`sqlite3`,
+  `zipfile`, `tarfile`), `threading`/`concurrent`, `gc`/`inspect`, and format strings that reach dunder attributes.
+  This matters most for EXPORTED Skills, which run outside the sandbox; the export page now says so explicitly.
+  It is still an AST check of a dynamic language and can be bypassed by
   sufficiently indirect code; it gives early feedback and does not make arbitrary code safe.
   Since 2026-11-14 it also rejects an entrypoint that reads the file system (`code.inputs_from_data`): a quality rule
   (inputs come from `data`), not an isolation control; the sandbox filesystem is read-only either way.

@@ -1,6 +1,6 @@
 # Testing
 
-Latest results: 2026-11-16 (below). Previous full run: 2026-11-06, branch `feature/phase1-compiler-reliability`, Docker 29, Ollama 0.40.14,
+Latest results: 2026-12-03 (below). Previous full run: 2026-11-06, branch `feature/phase1-compiler-reliability`, Docker 29, Ollama 0.40.14,
 RTX 3050 6 GB. Every number below was produced by the commands in this file.
 
 ## Commands
@@ -20,7 +20,35 @@ cd apps/api && .venv/Scripts/python.exe -u scripts/e2e_real_ollama.py   # real m
 Use `.venv/Scripts/python.exe` directly; `uv run` intermittently stalled on this machine. If Docker is not running,
 the real-sandbox tests are **skipped, not passed**. Check that the summary shows no "skipped".
 
-## Results 2026-11-16 (latest)
+**When Windows Smart App Control blocks the venv launcher** (`python.exe … blocked by an Application Control policy`):
+run Python with the uv base interpreter and the venv's packages on `PYTHONPATH`, and point Playwright at it with
+`AAB_PYTHON` (read by `playwright.config.ts`, `playwright.demo.config.ts` and `e2e/mock-workflow.spec.ts`):
+
+```powershell
+$env:PYTHONPATH = "$PWD\apps\api\.venv\Lib\site-packages"
+$env:AAB_PYTHON = "$env:APPDATA\uv\python\cpython-3.12-windows-x86_64-none\python.exe"
+```
+
+## Results 2026-12-03 (latest)
+
+After the 2026-12 audit fixes (Skill identity, concurrent version allocation, static policy, CI triggers). Windows 11,
+Docker 29.9.2, uv base interpreter as described above (Smart App Control on). No real model generation was run: every
+pipeline run used FakeProvider or the scripted mocked-LLM servers.
+
+| Suite | Command | Result |
+|---|---|---|
+| Backend (real Docker sandbox) | `python -m pytest -q` in `apps/api` | **400 passed**, 0 failed, 1 skipped (symlink test: needs a privilege this account lacks) |
+| UGREEN Skill package | `python -m pytest hackathons/ugreen-2026/tests` | **29 passed** |
+| Python SDK | `PYTHONPATH=. python -m pytest tests -q` in `packages/sdk-python` | **6 passed** |
+| Frontend unit + contracts | `npm test` | **91 + 1 passed** |
+| Type check + production build | `npm run build` | OK (137 KB gzip main JS) |
+| Migrations, fresh Postgres 17 (throwaway container) | `alembic upgrade head && alembic check` | OK, "No new upgrade operations detected" |
+| Migrations, existing data | `upgrade 0003` → insert a job → `upgrade head` → `downgrade -1` → `upgrade head` | OK; the existing row kept, `target_skill_id` NULL |
+| Concurrent generation, Postgres 17, 4 threads released together | audit script (FakeProvider) | 4/4 new Skills stored with distinct slugs; 4/4 refinements stored as 0.2.0–0.5.0. With 3 attempts 1 of 4 failed, hence 10 |
+| Playwright local, desktop + mobile (mocked LLM, real API and sandbox) | `npx playwright test` | **72 passed, 0 failed**, 36 skipped (opt-in real-Ollama/screenshot specs, two data-dependent tests, mobile duplicates of desktop-only specs) |
+| Playwright Demo Mode, desktop + mobile | `npm run e2e:demo` | **16 passed**, 2 skipped (opt-in UX tour) |
+
+## Results 2026-11-16
 
 Windows 11, Docker 29.9.2, Ollama 0.40.16. On this machine a Windows Application Control policy blocks the
 virtualenv launcher (`apps/api/.venv/Scripts/python.exe`) and the binary PostgreSQL driver, so Python suites ran
