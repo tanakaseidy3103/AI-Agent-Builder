@@ -44,3 +44,35 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  # Browser journeys against the real API, runtime and Docker sandbox. The ONLY mock is the model:
+  # scripts/e2e_mock_server.py answers with scripted replies (labelled "fake:scripted (MOCKED LLM)").
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: uv sync --frozen
+        working-directory: apps/api
+      - run: docker pull python:3.12-slim
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Start the API with a mocked LLM
+        working-directory: apps/api
+        run: |
+          nohup uv run python scripts/e2e_mock_server.py > "$RUNNER_TEMP/mock-server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8000/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8000/health/ready
+      - name: Workflow, UI and QA journeys (desktop)
+        working-directory: apps/web
+        run: npx playwright test workflows ui-mocked qa requests --project=desktop
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            apps/web/test-results
+            ${{ runner.temp }}/mock-server.log
