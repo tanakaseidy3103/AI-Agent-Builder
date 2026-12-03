@@ -1,0 +1,48 @@
+name: Bug report
+description: Something does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Security problems: do not use this form**, see SECURITY.md.
+        Never paste API keys, `.env` contents, tokens or private code.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got (exact error message if any).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the API with …
+        2. In the Studio, …
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Skill generation, Validation / sandbox, Workflows, Web Studio, VS Code / Cursor extension, Export / install, Public /v1 API or SDK, Demo Mode, Documentation, Other]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or branch
+      placeholder: e.g. 074e2d9 on main
+  - type: input
+    id: env
+    attributes:
+      label: OS, Docker and model server
+      placeholder: e.g. Windows 11, Docker 29, Ollama 0.40 with qwen2.5-coder / LM Studio / OpenAI-compatible
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or report excerpt
+      description: The relevant part of the API log, validation report or execution history (remove secrets).
+      render: text

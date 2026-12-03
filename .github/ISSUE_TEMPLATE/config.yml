@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/tanakaseidy3103/AI-Agent-Builder/security/advisories/new
+    about: Please report vulnerabilities privately, never in a public issue.
+  - name: Installation guide
+    url: https://github.com/tanakaseidy3103/AI-Agent-Builder/blob/HEAD/docs/INSTALL.md
+    about: Most setup problems are covered here (Docker, Ollama, Windows Smart App Control, ports).
