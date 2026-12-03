@@ -155,6 +155,30 @@ def catalog() -> dict:
                        "concurrent_runs": settings.max_concurrent_workflow_runs}}
 
 
+class GenerateIn(BaseModel):
+    prompt: str = Field(min_length=10, max_length=4000)
+    model: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/workflows/generate")
+def generate_draft(body: GenerateIn, s: Session = Depends(get_session), provider: LLMProvider = Depends(get_provider)) -> dict:
+    """AI draft for review. Nothing is saved; `report.status` says whether the draft is valid as it stands."""
+    from app.api.studio import _provider_for  # same rule as Skill generation: only installed models
+    from app.llm import LLMError
+    from app.workflows import generator
+    provider = _provider_for(body.model, provider)
+    try:
+        out = generator.generate(provider, body.prompt.strip(), s)
+    except LLMError as e:
+        raise HTTPException(503, f"model unavailable: {e}") from e
+    except generator.GenerationFailed as e:
+        raise HTTPException(422, f"{e}. Try again, rephrase the request, or build the workflow by hand.") from e
+    audit(s, "workflow.generated", None, model=provider.name, valid=out["report"]["status"] == "valid",
+          repaired=out["repaired"])
+    s.commit()
+    return out
+
+
 @router.post("/workflows/validate")
 def validate_definition(body: DefinitionIn, s: Session = Depends(get_session)) -> dict:
     _size_ok(body.definition)
