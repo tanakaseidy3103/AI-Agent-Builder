@@ -132,7 +132,7 @@ def new_version(s: Session, w: Workflow, definition: dict, source: str, prompt: 
     """Validate and store the next immutable version. A concurrent save of the same workflow takes the next number."""
     _size_ok(definition)
     report, _ = validate(definition, s)
-    for _ in range(5):
+    for _ in range(10):  # each round of a race stores one of the colliding saves: N concurrent saves need N-1 retries
         n = (s.scalar(select(func.max(WorkflowVersion.version)).where(WorkflowVersion.workflow_id == w.id)) or 0) + 1
         v = WorkflowVersion(workflow_id=w.id, version=n, definition=definition, status=report["status"], report=report,
                             source=source, prompt=prompt, note=note)
