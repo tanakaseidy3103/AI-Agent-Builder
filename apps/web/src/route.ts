@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from "react";
 
-export const PAGES = ["overview", "studio", "agents", "code", "projects", "evaluations", "integrations", "settings"] as const;
+export const PAGES = ["overview", "studio", "agents", "workflows", "executions", "code", "projects", "evaluations", "integrations", "settings"] as const;
 export type PageId = (typeof PAGES)[number];
 export interface Route { page: PageId; id?: string; tab?: string; file?: FileTarget }
 /** A file (and optionally a line range, 1-based inclusive) to open in the Code Workspace. */

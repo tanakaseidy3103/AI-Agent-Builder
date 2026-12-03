@@ -3,11 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { DEMO, DEMO_HIDDEN, api, type Job, type Models } from "../api";
 import { useLang, useT, type Key } from "../i18n";
 import { href, type PageId } from "../route";
-import { Alert, Chip, CodeI, Cube, Flask, Folder, Gear, Globe, Grid, Plug, Plus, Spark } from "./icons";
+import { Activity, Alert, Chip, CodeI, Cube, Flask, Folder, Gear, Globe, Grid, Plug, Plus, Spark } from "./icons";
 import { sectionTitle, toneOf } from "./kit";
 
 const NAV: [PageId, typeof Spark][] = ([
-  ["overview", Grid], ["studio", Spark], ["agents", Cube], ["code", CodeI],
+  ["overview", Grid], ["studio", Spark], ["agents", Cube], ["workflows", Chip], ["executions", Activity], ["code", CodeI],
   ["projects", Folder], ["evaluations", Flask], ["integrations", Plug], ["settings", Gear],
 ] as [PageId, typeof Spark][]).filter(([p]) => !(DEMO && DEMO_HIDDEN.includes(p)));
 const DOT: Record<string, string> = { ok: "bg-ok", info: "bg-info", warn: "bg-warn", bad: "bg-bad", accent: "bg-accent", mute: "bg-faint" };

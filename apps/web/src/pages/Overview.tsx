@@ -1,12 +1,13 @@
 /** Overview: what a Skill is, the first action, the six-step guide, then counts, what needs attention and recent items, straight from the backend. Nothing estimated or invented. */
 import { useQuery } from "@tanstack/react-query";
-import { api, parseTime, type EvalSkill, type Job, type OfficeAgent, type SkillRow } from "../api";
+import { DEMO, api, parseTime, type EvalSkill, type Job, type OfficeAgent, type SkillRow } from "../api";
 import { useT, type Key } from "../i18n";
 import { href } from "../route";
 import { reached } from "../workspace/evidence";
 import { Alert, Plus } from "../workspace/icons";
 import { ErrorNote, StatusPill, card, sectionTitle } from "../workspace/kit";
 import { Ladder } from "../workspace/Ladder";
+import { WorkflowSummary } from "../workflows/OverviewCards";
 
 export const when = (iso?: string) => (iso ? new Date(parseTime(iso)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
 
@@ -67,6 +68,8 @@ export function Overview() {
             ))}
           </ol>
         </section>
+
+        {!DEMO && <WorkflowSummary />}
 
         <section aria-label={t("ov.summary")} className={`${card} px-4 py-3`}>
           <dl className="flex flex-wrap gap-x-8 gap-y-2">

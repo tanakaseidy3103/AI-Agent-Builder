@@ -4,7 +4,7 @@
 export const API = String(import.meta.env.VITE_API_BASE || "/api").replace(/\/+$/, "");
 export const DEMO = import.meta.env.VITE_DEMO_MODE === "true";
 /** Pages the public demo does not offer: installing into a folder of the host machine. */
-export const DEMO_HIDDEN = ["projects"];
+export const DEMO_HIDDEN = ["projects", "workflows", "executions"];  // workflows: the demo backend has no workflow routes
 
 /** The demo backend serves the visitor-safe subset of the Studio API under /demo/* (apps/api/app/demo/routes.py). */
 export function apiPath(path: string): string {

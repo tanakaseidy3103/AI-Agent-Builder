@@ -4,11 +4,13 @@ import { useLang, useT, type Key } from "./i18n";
 import { Agents } from "./pages/Agents";
 import { Code } from "./pages/Code";
 import { Evaluations } from "./pages/Evaluations";
+import { Executions } from "./pages/Executions";
 import { Integrations } from "./pages/Integrations";
 import { Overview } from "./pages/Overview";
 import { Projects } from "./pages/Projects";
 import { Settings } from "./pages/Settings";
 import { Studio, clearStudioSession, type Draft } from "./pages/Studio";
+import { Workflows } from "./pages/Workflows";
 import { go, useRoute } from "./route";
 import { DemoBanner } from "./workspace/DemoBanner";
 import { Cross, Menu } from "./workspace/icons";
@@ -56,6 +58,8 @@ export function App() {
           <div className={page === "studio" ? "h-full" : "hidden"}><Studio draft={draft} resetKey={studioKey} /></div>
           {(page === "overview" || (DEMO && DEMO_HIDDEN.includes(page))) && <Overview />}
           {page === "agents" && <Agents onEdit={edit} />}
+          {page === "workflows" && !DEMO && <Workflows id={route.id} tab={route.tab} />}
+          {page === "executions" && !DEMO && <Executions id={route.id} />}
           {page === "code" && <Code id={route.id} tab={route.tab} file={route.file} />}
           {page === "projects" && !DEMO && <Projects />}
           {page === "evaluations" && <Evaluations />}
