@@ -244,7 +244,7 @@ export default function WorkflowEditor({ id, intent }: { id: string | null; inte
           ) : (
           <ReactFlow key={canvasKey} nodes={rfNodes} edges={rfEdges} nodeTypes={NODE_TYPES} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
             onConnect={onConnect} isValidConnection={(c) => !!c.source && !!c.target && connectionProblem(def, c.source, c.target, toHandle(c.sourceHandle ?? null)) === null}
-            onPaneClick={() => setSelected(null)} fitView fitViewOptions={{ padding: 0.2 }} minZoom={0.3} proOptions={{ hideAttribution: true }} deleteKeyCode={["Delete"]}>
+            onPaneClick={() => setSelected(null)} fitView fitViewOptions={{ padding: 0.2 }} minZoom={0.3} deleteKeyCode={["Delete"]}>
             <Background gap={18} size={1} />
             <Controls showInteractive={false} />
           </ReactFlow>
