@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     max_request_bytes: int = 2_000_000  # whole HTTP body; a run input of max_run_input_bytes plus JSON overhead fits
     max_repair_rounds: int = 3
     max_concurrent_generations: int = 2
+    # Workflows. HTTP nodes may reach ONLY these hosts (comma-separated, exact hostnames). Empty = no real HTTP calls.
+    workflow_http_allowlist: str = ""
+    workflow_timeout_s: int = 120  # wall clock for one execution, checked before each node
+    workflow_http_timeout_s: float = 10
+    workflow_node_output_bytes: int = 262_144  # larger node outputs fail the node instead of filling the database
+    max_concurrent_workflow_runs: int = 4
 
 
 settings = Settings()
