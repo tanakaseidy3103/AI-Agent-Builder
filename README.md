@@ -1,8 +1,10 @@
 # AI Agent Builder
 
+**English** · [日本語](README.ja.md)
+
 AI Agent Builder turns a plain-language request into an **Agent Skill**: a small package (`SKILL.md`, a Python script,
 unit tests and evaluation cases) that AI coding tools such as Claude Code, Codex and Cursor can install and use. The
-Skill is written by a local model through Ollama, checked statically, executed in an isolated Docker sandbox, repaired
+Skill is written by a model you choose (a local Ollama by default), checked statically, executed in an isolated Docker sandbox, repaired
 from its real failures, and given a status that is decided by the checks, never by the model.
 
 ![Overview](docs/screenshots/overview.png)
@@ -30,7 +32,8 @@ is offered for export.
 
 ## Key features
 
-- Natural-language request to a complete Skill package, with a local model (no API key, no cloud).
+- Natural-language request to a complete Skill package, with a local model by default (no API key, no cloud), or any
+  OpenAI-compatible server with your own key. Free and open: no paid plans, no feature gates, no telemetry.
 - Static validation of every package: structure, manifest, schemas, unsafe instructions, secrets, Python policy.
 - Execution of unit tests and evaluation cases in a locked-down Docker container.
 - A bounded repair loop fed with the real failures (static checks, tracebacks, failing cases).
@@ -162,7 +165,7 @@ flowchart LR
     API[FastAPI<br/>Skill pipeline, validation, export<br/>workflow validator + runtime]
     DB[(PostgreSQL)]
     FS[(Skill packages<br/>STORAGE_DIR)]
-    OL[Ollama<br/>local model]
+    OL[Model server<br/>Ollama (default) or any<br/>OpenAI-compatible server]
     DK[[Docker sandbox<br/>one container per run]]
   end
   UI -- /api --> API
@@ -180,10 +183,10 @@ own database and storage. Design notes: [docs/architecture.md](docs/architecture
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Flow |
 | Backend | Python 3.12, FastAPI, SQLAlchemy, Alembic, Pydantic |
 | Database | PostgreSQL (SQLite in tests) |
-| Model | Ollama, default `qwen2.5-coder:latest` |
+| Model | Ollama by default (`qwen2.5-coder:latest`), or any OpenAI-compatible server (local or hosted, your own key) |
 | Sandbox | Docker, `python:3.12-slim` |
 | Tests | pytest, Vitest, Playwright |
 
@@ -220,9 +223,17 @@ cp .env.example apps/api/.env   # never commit it
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | model server |
 | `OLLAMA_API_KEY` | empty | only for a remote model server behind an authenticating proxy |
 | `LLM_MODEL` | `qwen2.5-coder:latest` | model used for generation |
+| `LLM_PROVIDER` | `ollama` | `ollama`, or `openai_compatible` for any OpenAI-compatible server (LM Studio, llama.cpp, vLLM, or a hosted provider with your own key) |
+| `LLM_BASE_URL` / `LLM_API_KEY` | empty | `openai_compatible` only: the server's `/v1` URL and your key (sent only there, never logged) |
+| `LLM_TIMEOUT_S` / `LLM_SEED` | `300` / `42` | one model call; fixed seed for reproducible runs |
+| `LLM_NUM_CTX` / `LLM_NUM_PREDICT` | `8192` / `3072` | context window and maximum output tokens |
 | `STORAGE_DIR` | `data` | where Skill packages are stored |
 | `SANDBOX_IMAGE` | `python:3.12-slim` | sandbox image |
 | `STUDIO_LOCAL_ONLY` | `true` | Studio routes answer loopback clients only |
+| `ALLOWED_HOSTS` | `localhost, 127.0.0.1, [::1]` | Host header allowlist (DNS-rebinding defence) |
+| `MAX_REQUEST_BYTES` / `MAX_RUN_INPUT_BYTES` | `2000000` / `1000000` | largest HTTP body / largest run input |
+| `MAX_REPAIR_ROUNDS` / `MAX_CONCURRENT_GENERATIONS` | `3` / `2` | repair attempts per Skill / generations at the same time |
+| `RATE_LIMIT_PER_MINUTE` | `30` | `/v1` requests per API key per minute |
 | `PROJECT_MEMORY_FOLDERS` | empty (off) | `id=path;id2=path` allowlist for the NAS Project Memory SIMULATION |
 | `WORKFLOW_HTTP_ALLOWLIST` | empty | hostnames workflow HTTP nodes may call; empty = no real HTTP calls |
 | `WORKFLOW_TIMEOUT_S` / `WORKFLOW_HTTP_TIMEOUT_S` | `120` / `10` | wall clock for one workflow run / one HTTP request |
@@ -243,6 +254,9 @@ Run the API on the host, not in a container: it starts sandbox containers with t
 Health: `GET /health` (liveness) and `GET /health/ready` (database, sandbox, model).
 Optional: `curl -X POST http://localhost:8000/studio/reference/seed` imports the five reference Skills.
 
+On Windows, if `python.exe` is "blocked by an Application Control policy" (Smart App Control), see
+[docs/INSTALL.md](docs/INSTALL.md#troubleshooting). Installation from scratch with troubleshooting: [docs/INSTALL.md](docs/INSTALL.md).
+
 ## Start the frontend
 
 ```bash
@@ -253,38 +267,29 @@ npm run dev:web                 # http://localhost:5173 (proxies /api to port 80
 
 ```bash
 cd apps/api && .venv/Scripts/python.exe -m pytest -q          # backend; Docker tests are skipped without Docker
-cd apps/web && npx vitest run && npm run build               # frontend unit tests, type check, production build
+npm test && npm run build                                     # web, VS Code extension and contracts tests; production builds
 cd apps/web && npx playwright test                            # browser tests, desktop + mobile (mocked LLM API)
 cd apps/web && npm run e2e:demo                               # public Demo Mode build
 cd packages/sdk-python && PYTHONPATH=. python -m pytest tests -q   # Python SDK
 cd apps/api && .venv/Scripts/python.exe -u scripts/e2e_real_ollama.py   # real model + sandbox + independent oracle
 ```
 
-Results on this branch, re-run 2026-11-16 with saved logs (Windows 11, Docker 29.9.2, real sandbox):
+Latest results (2026-12-03, branch `feature/workflow-automation`, Windows 11, Docker 29.9.2, real sandbox; no real model
+generation was run, every model reply came from FakeProvider or the scripted server labelled `MOCKED LLM`):
 
 | Suite | Result |
 |---|---|
-| Backend (`pytest`) | 377 passed, 1 skipped (a symlink test that needs admin rights on Windows; the junction variant runs) |
-| of which NAS Project Memory harness | 47 passed, 1 skipped: **mocked environment (SIMULATION), not NAS validation** |
-| UGREEN Skill package | 29 passed |
-| Frontend unit (Vitest) | 90 passed |
-| Production build | OK |
-| Playwright local, desktop + mobile (mocked LLM, real API and sandbox) | 72 passed, 0 failed, 36 skipped: 8 opt-in (real-model and screenshot tests), 25 desktop-only tests in the mobile project, 3 **not run for missing test data** (see below) |
-| Playwright Demo Mode, desktop + mobile | 16 passed, 2 skipped (opt-in UX tour); temporary test configuration, see below |
+| Backend (`pytest`) | 459 passed, 1 skipped (a symlink test that needs admin rights on Windows) |
+| Web + VS Code extension + contracts | 100 + 5 + 1 passed; production build OK |
+| Python SDK, UGREEN Skill package | 6 passed, 29 passed |
+| Playwright local, desktop + mobile (real API and sandbox, mocked LLM) | 81 passed, 0 failed, 45 skipped (opt-in real-model and screenshot specs, 2 data-dependent tests, desktop-only specs on the mobile project) |
+| Playwright Demo Mode | 16 passed, 2 skipped (opt-in UX tour) |
+| VS Code extension inside VS Code 1.148 | 10 of 10 integration steps passed |
+| Clean installation from scratch | passed ([docs/INSTALL.md](docs/INSTALL.md#verified-clean-installation-2026-12-03)) |
+| GitHub Actions | api, sdk-python, web and browser E2E jobs green |
 
-Skipped for missing test data (skipped, **not passed**): the fresh mocked-LLM database has no fixture for them.
-- `journeys.spec.ts` "returning user" (desktop): needs a Skill with status `validated`; the database has none.
-- `real.spec.ts` "a generated Skill that failed validation cannot be exported" (desktop and mobile): needs a Skill
-  with status `validation_failed`; the database has none.
-
-The Demo Mode run used a temporary copy of `apps/web/playwright.demo.config.ts` outside the repository. It differs
-only in the test environment: the Python interpreter (the uv base interpreter, because Windows Application Control
-blocks the virtualenv launcher on this machine) with `PYTHONPATH` pointing at the locked dependencies, an in-memory
-SQLite database for the harness, a temporary output directory, and absolute paths to the repository because the copy
-lives outside it. Tests, ports and Demo Mode settings are unchanged. These are test-environment differences, not
-changes to the production or repository configuration.
-
-Python SDK: unchanged from `audit/security-hardening` (6 passed there).
+Not run (BLOCKED, not counted as passed): generation with a real local model on this laptop, the extension in
+Cursor, n8n import/export against a running n8n.
 
 Latest results and what each layer proves: [docs/TESTING.md](docs/TESTING.md).
 
@@ -325,8 +330,9 @@ curl -X POST http://127.0.0.1:8000/v1/skills/<slug>/run -H "Authorization: Beare
 - Static checks reject unsafe instructions, secrets and risky Python before execution (a quality gate, not a
   security boundary).
 - API keys are stored hashed and can be revoked; Skill runs are logged.
+- Workflows are declarative and run no code; HTTP nodes reach only hosts on `WORKFLOW_HTTP_ALLOWLIST`.
 - Demo Mode is a separate process with its own data and limits; it has no admin, install, `/v1` or Project Memory routes.
-- Details and open risks: [docs/SECURITY.md](docs/SECURITY.md).
+- Details and open risks: [docs/SECURITY.md](docs/SECURITY.md). How to report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Demo Mode
 
@@ -338,7 +344,7 @@ A visitor-safe backend (`app.demo.app`) for showing the product publicly from th
 - one process can serve the built site and its API on one origin, published through a Cloudflare Quick Tunnel.
 
 Details: [docs/DEMO.md](docs/DEMO.md), deployment options: [docs/DEPLOY.md](docs/DEPLOY.md), Windows scripts:
-[deploy/homelab/](deploy/homelab/).
+[deploy/homelab/](deploy/homelab/). Hosting your own instance: [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
 ## NAS Project Memory (SIMULATION)
 
@@ -360,13 +366,14 @@ tests and gaps: [docs/NAS_PROJECT_MEMORY.md](docs/NAS_PROJECT_MEMORY.md).
 - Generated code quality depends on the local model. With 7B models on CPU, `verified` is rare (0/42 in benchmark C,
   2026-11-06) and can be wrong for untested inputs (see above). Generation takes minutes.
 - The Studio has no user accounts or multi-tenant isolation; only Demo Mode may be exposed.
-- Generation jobs run inside the API process; a restart interrupts them.
+- Generation jobs and workflow executions run inside the API process; a restart interrupts them.
 - Cursor: the export adapter and the extension are built for it, but neither has been run in Cursor yet (not installed
   on the development machine). The extension is tested in VS Code 1.148.
 - Workflows: no loops, webhook/schedule triggers, email/chat channels or live n8n API integration; n8n import/export is
   tested with hand-written documents in n8n's format, not against a running n8n ([details](docs/workflows.md#not-implemented)).
+- The OpenAI-compatible provider is tested against a local compatible server; no call to a paid hosted provider was made.
 
-Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md). Roadmap: [docs/FINAL_PRODUCT_ROADMAP.md](docs/FINAL_PRODUCT_ROADMAP.md).
+Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md). Roadmap: [ROADMAP.md](ROADMAP.md).
 
 ## UGREEN Hackathon 2026
 
@@ -388,11 +395,17 @@ packages/sdk-python/ Python SDK for the /v1 API
 skills/reference/    five human-written reference Skills used as benchmarks and examples
 deploy/              deployment templates and Windows homelab scripts
 docs/                architecture, Skill format, security, testing, deployment, benchmarks, evidence
+docs/ja/             Japanese documentation
 docs/screenshots/    current application screenshots used in this README
 hackathons/          UGREEN Hackathon 2026 Skill and submission material
 ```
 
 ## Contributing and license
 
-Issues and pull requests are welcome; please run the tests above before opening one. This repository does not yet
-have a licence file, so all rights are reserved by the author until one is added.
+AI Agent Builder is free and local-first: no paid plans, no feature gates, no telemetry, no mandatory paid AI
+provider. Start with [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md) and the
+[roadmap](ROADMAP.md). Installation from scratch: [docs/INSTALL.md](docs/INSTALL.md). Hosting your own instance:
+[docs/SELF_HOSTING.md](docs/SELF_HOSTING.md). Security reports: [SECURITY.md](SECURITY.md) (privately, never in a public issue).
+
+**Licence:** not chosen yet, so for now all rights are reserved by the author. The assessment (MIT vs Apache 2.0) is in
+[docs/OPEN_SOURCE_READINESS.md](docs/OPEN_SOURCE_READINESS.md).
