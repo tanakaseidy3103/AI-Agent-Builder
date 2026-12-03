@@ -76,6 +76,8 @@ export default function WorkflowEditor({ id, intent }: { id: string | null; inte
   const [problem, setProblem] = useState<string | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
   const [report, setReport] = useState<WfReport | null>(null);
+  const [validationError, setValidationError] = useState<unknown>(null);
+  const [canvasKey, setCanvasKey] = useState(0);  // remounting the canvas re-runs fitView for a newly loaded graph
   const fileRef = useRef<HTMLInputElement>(null);
 
   const catalog = useQuery({ queryKey: ["wf-catalog"], queryFn: () => api<Catalog>("/studio/workflows/catalog"), staleTime: Infinity });
@@ -86,7 +88,7 @@ export default function WorkflowEditor({ id, intent }: { id: string | null; inte
   useEffect(() => {  // first load (and after a save) of a stored workflow
     const v = detail.data?.version;
     if (!v || dirty || loaded !== null) return;
-    setDef(v.definition); setName(detail.data!.name); setLoaded(v.version);
+    setDef(v.definition); setName(detail.data!.name); setLoaded(v.version); setCanvasKey((k) => k + 1);
   }, [detail.data?.version?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (intent === "import") fileRef.current?.click(); }, [intent]);
 
@@ -96,8 +98,8 @@ export default function WorkflowEditor({ id, intent }: { id: string | null; inte
     const t = setTimeout(async () => {
       try {
         const r = await api<WfReport>("/studio/workflows/validate", { method: "POST", body: JSON.stringify({ definition: def }) });
-        if (n === seq.current) setReport(r);
-      } catch { /* shown by the explicit Validate button */ }
+        if (n === seq.current) { setReport(r); setValidationError(null); }
+      } catch (e) { if (n === seq.current) setValidationError(e); }
     }, 350);
     return () => clearTimeout(t);
   }, [def]);
@@ -162,7 +164,7 @@ export default function WorkflowEditor({ id, intent }: { id: string | null; inte
   });
   const loadVersion = useMutation({
     mutationFn: (n: number) => api<Version>(`/studio/workflows/${wid}/versions/${n}`),
-    onSuccess: (v) => { setDef(v.definition); setLoaded(v.version); setDirty(false); setSelected(null); setRunId(null); },
+    onSuccess: (v) => { setDef(v.definition); setLoaded(v.version); setDirty(false); setSelected(null); setRunId(null); setCanvasKey((k) => k + 1); },
   });
   const exportAs = useMutation({
     mutationFn: (fmt: "native" | "n8n") => api<{ document: unknown; warnings: string[] }>(`/studio/workflows/${wid}/versions/${loaded}/export/${fmt}`),
@@ -173,7 +175,7 @@ export default function WorkflowEditor({ id, intent }: { id: string | null; inte
   });
   const loadDraft = (d: Draft, source: "ai" | "import", prompt?: string) => {
     setDef(d.definition); setName(d.name); setDraft(d); setOrigin({ source, prompt }); setDirty(true);
-    setSelected(null); setRunId(null); setReport(d.report); setPanel("validation"); setAiOpen(false);
+    setSelected(null); setRunId(null); setReport(d.report); setPanel("validation"); setAiOpen(false); setCanvasKey((k) => k + 1);
   };
   const importFile = useMutation({
     mutationFn: async (file: File) => {
@@ -191,10 +193,11 @@ export default function WorkflowEditor({ id, intent }: { id: string | null; inte
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
+        <h1 className="sr-only">{w("wf.title")}: {name}</h1>
         <a href={href("workflows")} className="text-[12.5px] text-mute hover:text-ink">← {w("ed.back")}</a>
         <label htmlFor="wf-name" className="sr-only">{w("ed.name")}</label>
-        <input id="wf-name" value={name} onChange={(e) => { setName(e.target.value); setDirty(true); }}
-          className={`${field} h-8 w-56 py-1 text-[13px] font-medium`} />
+        <div className="w-56 max-w-full"><input id="wf-name" value={name} onChange={(e) => { setName(e.target.value); setDirty(true); }}
+          className={`${field} h-8 py-1 text-[13px] font-medium`} /></div>
         {loaded !== null ? <Pill tone="mute">v{loaded}</Pill> : <Pill tone="warn">{w("wf.status.unsaved")}</Pill>}
         {report && <span data-testid="wf-status" data-status={report.status}><Pill tone={report.status === "valid" ? "ok" : "bad"}>{w(report.status === "valid" ? "wf.status.valid" : "wf.status.invalid")}</Pill></span>}
         {loaded !== null && !dirty && <Pill tone={approved ? "ok" : "mute"}>{w(approved ? "ed.approvedAt" : "ed.notApproved")}</Pill>}
@@ -236,12 +239,17 @@ export default function WorkflowEditor({ id, intent }: { id: string | null; inte
           {catalog.error && <ErrorNote error={catalog.error} />}
         </nav>
         <div className="h-[460px] min-h-0 border-b border-line lg:h-full lg:border-b-0" aria-label={w("ed.canvas")} role="region">
-          <ReactFlow nodes={rfNodes} edges={rfEdges} nodeTypes={NODE_TYPES} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+          {wid && loaded === null ? (
+            <p className="p-4 text-[12.5px] text-mute" role="status">{detail.error ? "" : "…"}</p>
+          ) : (
+          <ReactFlow key={canvasKey} nodes={rfNodes} edges={rfEdges} nodeTypes={NODE_TYPES} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
             onConnect={onConnect} isValidConnection={(c) => !!c.source && !!c.target && connectionProblem(def, c.source, c.target, toHandle(c.sourceHandle ?? null)) === null}
-            onPaneClick={() => setSelected(null)} fitView proOptions={{ hideAttribution: true }} deleteKeyCode={["Delete"]}>
+            onPaneClick={() => setSelected(null)} fitView fitViewOptions={{ padding: 0.2 }} minZoom={0.3} proOptions={{ hideAttribution: true }} deleteKeyCode={["Delete"]}>
             <Background gap={18} size={1} />
             <Controls showInteractive={false} />
           </ReactFlow>
+          )}
+          {detail.error && <div className="p-3"><ErrorNote error={detail.error} /></div>}
         </div>
         <aside className="min-h-0 overflow-y-auto border-line lg:border-l">
           <div className="sticky top-0 z-10 border-b border-line bg-canvas px-2 pt-2">
@@ -251,6 +259,7 @@ export default function WorkflowEditor({ id, intent }: { id: string | null; inte
           </div>
           <div className="space-y-4 p-3">
             {panel === "node" && <NodePanel def={def} sel={sel} setSelected={setSelected} update={update} tryConnect={tryConnect} />}
+            {panel === "validation" && validationError ? <ErrorNote error={validationError} /> : null}
             {panel === "validation" && <ReportPanel report={report} onPick={(id) => { setSelected(id); setPanel("node"); }} />}
             {panel === "test" && <TestPanel wid={wid} version={loaded} dirty={dirty} approved={approved} report={report}
               run={run.data ?? null} onStarted={setRunId} />}
