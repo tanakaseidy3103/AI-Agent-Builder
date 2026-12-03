@@ -11,6 +11,7 @@ is what the UI and the stored report show as the model.
 Data is isolated: a fresh SQLite DB and storage dir under <repo>/test-results/e2e-mock/ (deleted on start).
 The Studio's Postgres data and the user's ~/.claude, ~/.agents are never touched.
 """
+import json
 import os
 import shutil
 import sys
@@ -37,6 +38,7 @@ from app import llm, models  # noqa: E402,F401
 from app.db import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.skills import pipeline  # noqa: E402
+from app.workflows import generator  # noqa: E402
 
 NAME = "fake:scripted (MOCKED LLM)"
 
@@ -160,6 +162,37 @@ CASES = {"cases": [
 ]}
 
 
+# Scripted answer to the workflow generator (app.workflows.generator.SYSTEM). It calls the human-written reference
+# Skill python-code-analyzer (seed it first: POST /studio/reference/seed), so a workflow run exercises a REAL Skill in
+# the Docker sandbox; only this draft comes from the mocked model.
+WORKFLOW_DRAFT = {
+    "name": "Code review intake",
+    "description": "Analyzes submitted Python files and alerts the team when problems are found.",
+    "explanation": "Manual trigger with {files}. The python-code-analyzer Skill scans them; if it reports at least one "
+                   "finding, the team is notified and the review is stored; the result is returned either way.",
+    "definition": {"nodes": [
+        {"id": "start", "type": "trigger", "label": "Files submitted", "config": {"kind": "manual"}},
+        {"id": "scan", "type": "skill", "label": "Analyze Python",
+         "config": {"skill": "python-code-analyzer", "version": "1.0.0", "input": {"files": "{{input.files}}"}}},
+        {"id": "has_issues", "type": "condition", "label": "Any findings?",
+         "config": {"left": "{{nodes.scan.output.count}}", "op": "gt", "right": 0}},
+        {"id": "alert", "type": "notify", "label": "Tell the team",
+         "config": {"recipient": "dev-team", "message": "{{nodes.scan.output.count}} finding(s) in submitted code"}},
+        {"id": "store", "type": "database", "label": "Store review",
+         "config": {"operation": "put", "collection": "reviews", "key": "{{input.ticket}}", "value": "{{nodes.scan.output}}"}},
+        {"id": "result", "type": "output", "label": "Result",
+         "config": {"output": {"findings": "{{nodes.scan.output.count}}"}}},
+    ], "edges": [
+        {"id": "e1", "source": "start", "target": "scan"},
+        {"id": "e2", "source": "scan", "target": "has_issues"},
+        {"id": "e3", "source": "has_issues", "target": "alert", "source_handle": "true"},
+        {"id": "e4", "source": "alert", "target": "store"},
+        {"id": "e5", "source": "store", "target": "result"},
+        {"id": "e6", "source": "has_issues", "target": "result", "source_handle": "false"},
+    ]},
+}
+
+
 def fenced(code: str) -> str:
     return f"```python\n{code}```\n"
 
@@ -177,6 +210,8 @@ class ScriptedProvider:
             return dict(SPEC)
         if system == pipeline.CASES_SYSTEM:
             return CASES
+        if system == generator.SYSTEM:
+            return json.loads(json.dumps(WORKFLOW_DRAFT))  # a fresh copy: the generator edits the draft in place
         raise llm.LLMError(f"{NAME}: no scripted JSON reply for this question")
 
     def complete(self, system: str, user: str) -> str:

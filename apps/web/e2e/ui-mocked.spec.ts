@@ -53,6 +53,9 @@ async function mockApi(page: Page, outcome: "verified" | "validation_failed" | "
     if (p === "/studio/skills" || p === "/studio/api-keys") return json([]);
     if (p === "/studio/jobs") return json([]);
     if (p === "/studio/evaluations" || p === "/studio/agents") return json([]);
+    // workflow dashboard (Overview): an empty installation
+    if (p === "/studio/workflow-stats") return json({ workflows: 0, valid: 0, invalid: 0, approved: 0, executions: {}, executions_total: 0 });
+    if (p === "/studio/executions") return json([]);
     if (p === "/studio/skills/plan") return json({ provider: "ollama:mock", spec: { name: "Laravel Bug Finder", description: "Finds bugs", kind: "code",
       instructions: "Scan PHP files.", tools: ["Read", "Grep"], permissions: ["read-input-files"], input_schema: { type: "object" }, output_schema: { type: "object" } },
       preview: { slug: "laravel-bug-finder", kind: "code", name: "Laravel Bug Finder", permissions: ["read-input-files"], tools: ["Read", "Grep"],
