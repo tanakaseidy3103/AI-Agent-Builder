@@ -42,6 +42,26 @@ Audit date: 2026-11-06, updated 2026-11-11 (security hardening audit). This desc
 - **Exported Skills run outside the sandbox** on the user's machine, through Claude Code / Codex / Cursor, under
   those tools' own permission prompts. Review the code before installing.
 
+## Workflows and the VS Code extension (since 2026-12)
+
+| Boundary | Enforced by | Verified by |
+|---|---|---|
+| **No code execution in workflows** | node types are declarative; references are resolved by a path parser (no eval, no expressions); code only runs inside Skills, through `skills/runner.py`, in the Docker sandbox | `test_references_are_resolved_by_path_never_evaluated`; E2E `16/17` (an `{{__import__…}}` reference is not a reference) |
+| **Cycles refused** (no infinite runs) | validator (Kahn's algorithm) and again at run time | `test_cycles_are_rejected…`, `test_a_stored_cycle_is_refused_at_run_time_too` |
+| **Network egress** | HTTP nodes only to hosts on `WORKFLOW_HTTP_ALLOWLIST`, checked at validation AND at run time; redirects are never followed (a 3xx fails the node: the target could be a metadata address); response size capped; literal host required | `test_http_node_real_request_to_an_allowlisted_host` (real local server, 302 to `169.254.169.254` not followed), E2E `16/17` |
+| **Mocks never reach production** | a mock response is used only by TEST runs and stored as `mocked`; a version that needs a mock cannot be approved or run in production | `test_http_mock_is_used_only_in_test_runs_and_is_labelled`, `test_mocked_only_versions_cannot_be_approved` |
+| **No credentials in definitions or exports** | `Authorization`/`Cookie`/`X-Api-Key` headers refused; n8n import drops credentials; n8n export carries none | `test_network_access_needs_the_allowlist…`, `test_n8n_export_never_contains_credentials…` |
+| **Human approval before production** | `mode=run` needs an approved version; approval re-validates against the current database | `test_test_run_then_approval_then_production_run` |
+| **Re-validation before every run** | a Skill that lost `verified` blocks the run (409) | `test_a_skill_that_lost_its_status_blocks_execution` |
+| **Test data separated from live data** | database nodes use the `test` namespace in test runs | `test_database_records_are_real_and_test_runs_never_touch_live_data` |
+| **Resource limits** | run wall clock, per-node output cap, concurrent-run cap (429), definition size (413), input size (413) | `test_workflow_timeout…`, `test_oversized_node_output…`, `test_failed_execution_retry_cancel_and_concurrency_limit` |
+| **Same local-only guard as the Studio** | `require_local` (loopback, Host allowlist, Origin / Sec-Fetch-Site) on every workflow route | `test_workflow_routes_are_local_only_and_refuse_other_sites` |
+| **Extension talks only to a local API** | `checkApiUrl` refuses non-loopback hosts before any request | unit test + integration step "a non-local API URL is refused" |
+| **Extension writes files only after approval** | the install command shows the exact file list in a modal; there is no auto-approve parameter (an early draft had one: removed) | integration steps "refusing writes nothing", "approving writes exactly the planned files" |
+
+Not a boundary: workflow static/security validation says nothing about whether a workflow does the right thing.
+AI steps and instruction Skills send workflow data to the configured model server (reported as a warning).
+
 ## Known gaps
 
 | Gap | Risk | Status |

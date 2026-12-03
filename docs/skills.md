@@ -150,6 +150,10 @@ confirmation, and writes into the target directory.
 
 ## 5. Public API (Implemented)
 
+Every run of a stored Skill, from `/v1` or from a workflow Skill node ([workflows.md](workflows.md)), goes through one
+function, `app/skills/runner.py`: the runnable-status policy below, the input_schema check, the Docker sandbox for code
+Skills (never this process), the output_schema check, and the model for instruction Skills.
+
 Auth: `Authorization: Bearer aab_…`. Keys are created in the Studio, shown once, stored as SHA-256 hashes, revocable.
 Rate limit: `RATE_LIMIT_PER_MINUTE` per key (in-process; see limitations).
 

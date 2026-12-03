@@ -20,6 +20,11 @@ Updated 2026-11-09. Each item is backed by a test, a benchmark file or a direct 
 - Background generation runs in the API process; restarting the API abandons running jobs.
 - The sandbox needs the API to run on a host with Docker. In the Compose API container it reports "unavailable".
 - Rate limiting is per process.
+- Workflow executions also run in the API process (same restart rule: interrupted runs are marked failed and can be
+  retried). Cancellation is checked between nodes, so a running node finishes first.
+- Workflows: no loops, webhook/schedule triggers or email/chat channels; HTTP only to allowlisted hosts; n8n import/export
+  is a tested foundation, not verified against a running n8n. Details: [workflows.md](workflows.md#not-implemented).
+- VS Code extension: tested in VS Code 1.148; **not yet run in Cursor**.
 
 ## UX / localization
 

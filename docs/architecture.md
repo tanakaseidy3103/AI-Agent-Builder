@@ -24,9 +24,12 @@ docs/                Arquitetura, especificação de Skills, ADRs
 | `skills/storage.py` | arquivos de pacote no filesystem | implementado |
 | `api/studio.py` | API do Studio (local-only) | implementado |
 | `api/public.py` | API `/v1` com API key | implementado |
+| `skills/runner.py` | caminho único de execução de Skills (`/v1` e nós Skill dos workflows): code só `verified` e só no sandbox | implementado |
+| `workflows/` | esquema, validador determinístico (4 camadas), runtime de workflows, gerador por IA, import/export n8n | implementado ([docs/workflows.md](workflows.md)) |
+| `api/workflows.py` | API de workflows, versões, aprovação, execuções, notificações (local-only) | implementado |
 | `auth.py` | API keys (hash SHA-256), rate limit, guarda local-only | implementado |
 | `models.py` | skills, versões, jobs, validações, exports, keys, execuções, auditoria | implementado |
-| `auth` de usuários, `projects`, `agents`, `tools`, `runtime`, `evals`, `events` | | planejado |
+| `auth` de usuários, agentes autônomos com ferramentas, triggers webhook/agendados, loops | | planejado |
 
 ## Fluxo do Skill Compiler
 

@@ -29,7 +29,37 @@ $env:PYTHONPATH = "$PWD\apps\api\.venv\Lib\site-packages"
 $env:AAB_PYTHON = "$env:APPDATA\uv\python\cpython-3.12-windows-x86_64-none\python.exe"
 ```
 
-## Results 2026-12-03 (latest)
+## Results 2026-12-03, workflows + VS Code extension (latest)
+
+Branch `feature/workflow-automation`. Windows 11, Docker 29.9.2, uv base interpreter (Smart App Control on, see above),
+VS Code 1.148. **No real model generation was run** on this machine (owner's rule): every pipeline and workflow run used
+FakeProvider or the scripted mocked-LLM servers, labelled `fake:scripted (MOCKED LLM)`. Real-model tests are listed as
+BLOCKED below with the command to run them elsewhere.
+
+| Suite | Command | Result |
+|---|---|---|
+| Backend (real Docker sandbox) | `python -m pytest -q` in `apps/api` | **454 passed**, 0 failed, 1 skipped (symlink privilege). Includes 54 workflow tests: validation 15, engine 15 (HTTP against a real local server), API 9, generator 6, n8n 5, runner 3 |
+| Frontend unit + contracts + extension unit | `npm test` (all workspaces) | web **100 passed** (workflow UI 4, graph helpers 5), contracts **1**, VS Code client **5** |
+| Type check + production build | `npm run build` | OK. Main bundle 145 KB gzip; workflow editor lazy chunk 94 KB gzip (React Flow loads only on that page) |
+| Python SDK · UGREEN package | `pytest` | **6 passed** · **29 passed** |
+| Migration 0005 on Postgres 17 (throwaway container) | `upgrade head`, `alembic check`, `downgrade 0004`, `upgrade head` | OK, no drift |
+| Workflow concurrency on Postgres 17 | audit script, threads released together | 8 executions putting the same record key: **8/8 completed, 1 row** (created once, updated 7×). 6 concurrent version saves: **6/6 stored, consecutive** (first try: 5/6 with an honest 409 → retry limit raised) |
+| Playwright local, desktop + mobile (real API, runtime, Docker sandbox; MOCKED LLM) | `npx playwright test` | **81 passed, 0 failed**, 45 skipped: opt-in real-Ollama/screenshot specs (5), two data-dependent tests (2), and desktop-only specs on the mobile project (38, incl. the 9 workflow journeys) |
+| Playwright workflow journeys | `npx playwright test workflows --project=desktop` | **9 passed**: manual build, AI draft + edit, broken edit caught, test run with the real python-code-analyzer Skill in the sandbox, failure + retry, versions + approval + production run, n8n export/import, responsive 1366/768/390, API boundaries |
+| Playwright Demo Mode | `npm run e2e:demo` | **16 passed**, 2 skipped (opt-in UX tour) |
+| VS Code extension in real VS Code 1.148 (isolated profile) | `VSCODE_PATH=<Code.exe> npm run test:vscode -w apps/vscode` | **10/10 steps passed** |
+| `.vsix` install | `code --install-extension ai-agent-builder.vsix --extensions-dir <tmp>` | installed (`ai-agent-builder-local.ai-agent-builder-vscode@0.1.0`) |
+| GitHub Actions on the branch | `ci.yml`: api, sdk-python, web, **e2e** (new) | all green, including the new E2E job on a Linux runner |
+
+BLOCKED (not run, not counted as passed):
+
+| Test | Why | How to run it |
+|---|---|---|
+| Real Skill generation / real workflow generation with Ollama | the owner's rule: no real LLM generations on this laptop | `RUN_REAL_GENERATION=1 npx playwright test real-generation --project=desktop`; for workflows: start the API normally and use *Generate with AI* (`POST /studio/workflows/generate`) |
+| Extension in Cursor | Cursor is not installed here | install the `.vsix` in Cursor and follow the manual check in `apps/vscode/README.md` |
+| n8n against a running n8n | no n8n instance | import the exported JSON in n8n (Workflows → Import from file) |
+
+## Results 2026-12-03, audit fixes
 
 After the 2026-12 audit fixes (Skill identity, concurrent version allocation, static policy, CI triggers). Windows 11,
 Docker 29.9.2, uv base interpreter as described above (Smart App Control on). No real model generation was run: every
