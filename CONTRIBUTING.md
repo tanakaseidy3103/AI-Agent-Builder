@@ -50,7 +50,7 @@ and fill in the [pull request template](.github/pull_request_template.md).
 
 ## Where things are
 
-See [docs/architecture.md](docs/architecture.md) and the repository layout in the [README](README.md#repository-structure).
+See [docs/architecture.md](docs/architecture.md) and the repository layout in the [README](README.md#リポジトリ構成).
 
 ## Conduct
 

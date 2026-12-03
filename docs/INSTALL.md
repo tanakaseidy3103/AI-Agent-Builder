@@ -34,7 +34,7 @@ cp .env.example apps/api/.env            # never commit it (it is in .gitignore)
 ```
 
 Change at least `POSTGRES_PASSWORD` (and the same password inside `DATABASE_URL`). All variables:
-[README → Environment configuration](../README.md#environment-configuration).
+[README → 環境設定](../README.md#環境設定).
 
 ## 4. Start
 

@@ -1,103 +1,106 @@
 # AI Agent Builder
 
-**English** · [日本語](README.ja.md)
+AI Agent Builder は、自然な言葉で書いた依頼を **Agent Skill** に変換します。Agent Skill とは、Claude Code・Codex・Cursor
+などの AI コーディングツールがインストールして使える小さなパッケージ（`SKILL.md`、Python スクリプト、ユニットテスト、
+評価ケース）です。Skill は利用者が選んだモデル（既定はローカルの Ollama）が作成し、静的チェックを受け、隔離された
+Docker サンドボックスで実行され、実際の失敗をもとに修正されます。最終的な状態（ステータス）はチェックの結果だけで
+決まり、モデルが決めることはありません。
 
-AI Agent Builder turns a plain-language request into an **Agent Skill**: a small package (`SKILL.md`, a Python script,
-unit tests and evaluation cases) that AI coding tools such as Claude Code, Codex and Cursor can install and use. The
-Skill is written by a model you choose (a local Ollama by default), checked statically, executed in an isolated Docker sandbox, repaired
-from its real failures, and given a status that is decided by the checks, never by the model.
+![概要](docs/screenshots/overview.png)
 
-![Overview](docs/screenshots/overview.png)
+> 英語版：[README.en.md](README.en.md)。詳細ドキュメント（docs/ 以下）の多くは英語です。日本語のクイックスタート: [docs/ja/QUICKSTART.md](docs/ja/QUICKSTART.md)
 
-## Contents
+## 目次
 
-[Vision](#vision) · [Problem](#the-problem) · [Features](#key-features) · [How generation works](#how-skill-generation-works) ·
-[Static validation](#static-validation) · [Sandbox](#docker-sandbox) · [Repair](#automatic-repair) · [Statuses](#statuses) ·
-[Limits of verification](#what-verified-does-and-does-not-mean) · [Screenshots](#screenshots) · [Architecture](#architecture) ·
-[Stack](#technology-stack) · [Prerequisites](#prerequisites) · [Installation](#installation) · [Configuration](#environment-configuration) ·
-[Backend](#start-the-backend) · [Frontend](#start-the-frontend) · [Tests](#run-the-tests) · [Generate and export](#generate-and-export-a-skill) ·
-[API](#api-endpoints) · [Security model](#security-model) · [Workflows](docs/workflows.md) · [VS Code extension](apps/vscode/README.md) · [Demo Mode](#demo-mode) · [NAS Project Memory](#nas-project-memory-simulation) · [Limitations and roadmap](#limitations-and-roadmap) · [Repository](#repository-structure) · [License](#contributing-and-license)
+[ビジョン](#ビジョン) · [課題](#課題) · [主な機能](#主な機能) · [Skill 生成の仕組み](#skill-生成の仕組み) ·
+[静的検証](#静的検証) · [サンドボックス](#docker-サンドボックス) · [自動修正](#自動修正) · [ステータス](#ステータス) ·
+[verified の意味と限界](#verified-が意味することしないこと) · [スクリーンショット](#スクリーンショット) · [アーキテクチャ](#アーキテクチャ) ·
+[技術スタック](#技術スタック) · [前提条件](#前提条件) · [インストール](#インストール) · [環境設定](#環境設定) ·
+[バックエンドの起動](#バックエンドの起動) · [フロントエンドの起動](#フロントエンドの起動) · [テスト](#テストの実行) ·
+[Skill の生成とエクスポート](#skill-の生成とエクスポート) · [API](#api-エンドポイント) · [セキュリティモデル](#セキュリティモデル) ·
+[ワークフロー](docs/workflows.md) · [VS Code 拡張機能](apps/vscode/README.md) · [デモモード](#デモモード) ·
+[NAS Project Memory](#nas-project-memorysimulation) · [制限事項とロードマップ](#制限事項とロードマップ) ·
+[リポジトリ構成](#リポジトリ構成) · [ライセンス](#コントリビューションとライセンス)
 
-## Vision
+## ビジョン
 
-Generated code should come with evidence. A Skill that an AI tool will run on your project should say what was
-checked, what passed, what failed and what was never tested, so that a person can decide whether to trust it.
+生成されたコードには根拠が伴うべきです。AI ツールが利用者のプロジェクトで実行する Skill は、何をチェックしたか、何が
+合格し、何が失敗し、何がまだテストされていないかを示すべきです。そうすれば、人が信頼するかどうかを判断できます。
 
-## The problem
+## 課題
 
-Asking a language model for "a tool that finds X in my code" gives code that looks right. Whether it runs, handles
-empty input, or matches its own description is usually discovered later, on the user's machine. AI Agent Builder
-moves that discovery into the build: the Skill is executed against tests and evaluation cases in a sandbox before it
-is offered for export.
+言語モデルに「コードの中から X を見つけるツール」を頼むと、一見正しそうなコードが返ってきます。それが本当に動くのか、
+空の入力を扱えるのか、説明どおりの動作をするのかは、たいてい後になって利用者のマシンで判明します。AI Agent Builder は
+その発見をビルドの段階に移します。Skill はエクスポートできるようになる前に、サンドボックスの中でテストと評価ケースに
+対して実行されます。
 
-## Key features
+## 主な機能
 
-- Natural-language request to a complete Skill package, with a local model by default (no API key, no cloud), or any
-  OpenAI-compatible server with your own key. Free and open: no paid plans, no feature gates, no telemetry.
-- Static validation of every package: structure, manifest, schemas, unsafe instructions, secrets, Python policy.
-- Execution of unit tests and evaluation cases in a locked-down Docker container.
-- A bounded repair loop fed with the real failures (static checks, tracebacks, failing cases).
-- An objective status (`validation_failed`, `validated`, `verified`) and a full report per version.
-- Studio UI: live pipeline view, code workspace, a **Skill Flow** diagram built from the real files, evaluations
-  per version, export with install commands for Claude Code, Codex and Cursor. English and Japanese.
-- Public **Demo Mode**: anonymous, isolated visitor sessions with limits, served from the author's machine.
-- **NAS Project Memory harness (SIMULATION)**: a read-only, deterministic run of the UGREEN Skill's workflow on an
-  allowlisted local folder, with cited answers and a reviewer that rejects unsupported quotes. Not a NAS connection.
-- **Business workflows** ([docs/workflows.md](docs/workflows.md)): describe an automation in plain language or build it in a
-  visual node editor (trigger, Skill, AI step, transform, condition, API request, database, notification, output);
-  deterministic validation in four layers (static, security, test execution, human approval), immutable versions,
-  test runs with node-level results and MOCKED labels, approved production runs, execution history, n8n import/export.
-  Workflow Skill nodes run real Skills through the same sandboxed path as the `/v1` API.
-- **VS Code / Cursor extension** ([apps/vscode](apps/vscode/README.md)): generate, open, validate and install Skills (the
-  exact file plan is approved in a dialog before anything is written) and test-run workflows from the editor.
+- 自然言語の依頼から完全な Skill パッケージを作成。既定はローカルモデル（API キー不要、クラウド不要）。自分のキーで
+  OpenAI 互換サーバーを使うこともできます。無料かつオープン：有料プランなし、機能制限なし、テレメトリなし。
+- すべてのパッケージを静的検証：構造、マニフェスト、スキーマ、危険な指示、シークレット、Python のポリシー。
+- ユニットテストと評価ケースを、厳しく制限された Docker コンテナで実行。
+- 実際の失敗（静的チェック、トレースバック、失敗したケース）を与える、回数に上限のある修正ループ。
+- 客観的なステータス（`validation_failed`・`validated`・`verified`）と、バージョンごとの完全なレポート。
+- Studio UI：パイプラインのライブ表示、コードワークスペース、実際のファイルから作られる **Skill Flow** 図、バージョン別の
+  評価、Claude Code・Codex・Cursor 向けのインストールコマンド付きエクスポート。英語と日本語に対応。
+- 公開用 **デモモード**：匿名で互いに隔離された訪問者セッション（利用制限付き）を、作者のマシンから提供。
+- **NAS Project Memory ハーネス（SIMULATION）**：UGREEN Skill のワークフローを、許可されたローカルフォルダ上で読み取り専用・
+  決定的に実行。回答には引用が付き、根拠のない引用はレビュアーが却下します。NAS への接続ではありません。
+- **業務ワークフロー**（[docs/workflows.md](docs/workflows.md)）：自動化を自然言語で説明するか、ビジュアルなノードエディタで
+  組み立てます（トリガー、Skill、AI ステップ、データ変換、条件分岐、API リクエスト、データベース、通知、出力）。4 層の
+  決定的な検証（静的・セキュリティ・テスト実行・人による承認）、変更不可のバージョン、ノード単位の結果と MOCKED 表示付きの
+  テスト実行、承認済みの本番実行、実行履歴、n8n のインポート／エクスポート。ワークフローの Skill ノードは、`/v1` API と
+  同じサンドボックス経路で実際の Skill を実行します。
+- **VS Code / Cursor 拡張機能**（[apps/vscode](apps/vscode/README.md)）：エディタから Skill の生成・表示・検証・インストール
+  （書き込む前に、作成されるファイルの一覧をダイアログで承認）と、ワークフローのテスト実行ができます。
 
-## How Skill generation works
+## Skill 生成の仕組み
 
 ```mermaid
 flowchart LR
-  R[Request] --> S[Specification<br/>schemas, rules, error cases]
-  S --> C[Eval cases<br/>from the spec only]
-  C --> G[Code<br/>scripts/main.py]
-  G --> T[Unit tests<br/>from the spec only]
-  T --> V[Static validation]
-  V -->|pass| X[Sandbox: tests + eval cases]
-  V -->|fail| F[Repair]
-  X -->|all pass| OK[verified]
-  X -->|failures| F
+  R[依頼] --> S[仕様<br/>スキーマ・ルール・エラー時の扱い]
+  S --> C[評価ケース<br/>仕様だけから作成]
+  C --> G[コード<br/>scripts/main.py]
+  G --> T[ユニットテスト<br/>仕様だけから作成]
+  T --> V[静的検証]
+  V -->|合格| X[サンドボックス：テスト＋評価ケース]
+  V -->|不合格| F[修正]
+  X -->|すべて合格| OK[verified]
+  X -->|失敗あり| F
   F --> V
-  X -->|budget spent or no progress| VAL[validated]
-  V -->|unrepairable| VF[validation_failed]
+  X -->|修正の上限に達した／改善なし| VAL[validated]
+  V -->|修正不可能| VF[validation_failed]
 ```
 
-1. **Specification.** The model returns name, description, kind, instructions, `rules`, `error_cases` and JSON
-   schemas for input and output. The input must carry the data itself (`{"files": {path: text}}` or a document
-   string), never file paths.
-2. **Evaluation cases** are written from the specification only, constrained by the real `input_schema`. When there
-   are more than two, the last one is a **holdout**: the code model never sees it.
-3. **Code** is written from the specification and the visible example inputs.
-4. **Unit tests** are written from the specification, without seeing the code, so they cannot simply copy its bugs.
-5. Static validation, sandbox execution and evaluation decide the status; the repair loop runs in between.
+1. **仕様**：モデルが名前、説明、種類、指示、`rules`、`error_cases`、入力と出力の JSON スキーマを返します。入力には
+   データそのもの（`{"files": {パス: テキスト}}` または文書の文字列）を渡し、ファイルパスは渡しません。
+2. **評価ケース**は仕様だけから作成され、実際の `input_schema` に従います。3 件以上ある場合、最後の 1 件は
+   **ホールドアウト**で、コードを書くモデルには一切見せません。
+3. **コード**は、仕様と公開されている入力例から書かれます。
+4. **ユニットテスト**はコードを見ずに仕様から書かれるため、コードのバグをそのまま写すことができません。
+5. 静的検証、サンドボックス実行、評価がステータスを決め、その間で修正ループが動きます。
 
-Every stage is persisted and shown live in the Studio. Details: [docs/skills.md](docs/skills.md).
+すべての段階は保存され、Studio にライブで表示されます。詳細：[docs/skills.md](docs/skills.md)
 
-## Static validation
+## 静的検証
 
-Deterministic checks, no code executed (`apps/api/app/skills/validation.py`):
+コードを実行しない、決定的なチェックです（`apps/api/app/skills/validation.py`）。
 
-| Area | Checks |
+| 対象 | チェック内容 |
 |---|---|
-| Structure | safe relative paths, size limits, `SKILL.md` and `manifest.json` present |
-| Manifest | schema, slug, semantic version, permissions, compatibility, no external dependencies |
-| Instructions | no destructive commands, piped downloads, privilege escalation or prompt-injection text in Markdown |
-| Secrets | provider key formats and hard-coded credentials |
-| Python | syntax, allowed imports (standard library only), forbidden calls (`eval`, `exec`, `subprocess`, `os.system`, writes…), hallucinated standard-library attributes |
-| Code Skills | `run(data)` entrypoint; reads input only from `data`; ≥ 3 tests that call `run()` with real assertions; test inputs that match `input_schema`; ≥ 2 eval cases with non-empty expectations |
+| 構造 | 安全な相対パス、サイズ上限、`SKILL.md` と `manifest.json` の存在 |
+| マニフェスト | スキーマ、slug、セマンティックバージョン、権限、互換性、外部依存なし |
+| 指示 | Markdown 内の破壊的なコマンド、パイプでのダウンロード実行、権限昇格、プロンプトインジェクションの文言がないこと |
+| シークレット | 各種プロバイダのキー形式、ハードコードされた認証情報 |
+| Python | 構文、許可された import（標準ライブラリのみ）、禁止された呼び出し（`eval`・`exec`・`subprocess`・`os.system`・ファイル書き込みなど）、存在しない標準ライブラリ属性（ハルシネーション） |
+| コード Skill | `run(data)` エントリポイント、入力は `data` からのみ読む、`run()` を呼んで実際にアサーションするテストが 3 件以上、`input_schema` に合ったテスト入力、期待値が空でない評価ケースが 2 件以上 |
 
-Static validation is defence in depth and fast feedback. It is **not** the security boundary; the sandbox is.
+静的検証は多層防御であり、素早いフィードバックです。セキュリティの境界では**ありません**。境界はサンドボックスです。
 
-## Docker sandbox
+## Docker サンドボックス
 
-Every execution of generated code is a fresh container (`apps/api/app/skills/sandbox.py`):
+生成されたコードは、実行のたびに新しいコンテナで動きます（`apps/api/app/skills/sandbox.py`）。
 
 ```text
 docker run -i --rm --network none --read-only --tmpfs /tmp:size=32m
@@ -106,306 +109,311 @@ docker run -i --rm --network none --read-only --tmpfs /tmp:size=32m
   python:3.12-slim  timeout <N>  python -I ...
 ```
 
-- No host mounts: the package is streamed in as a tar archive; the host environment is never forwarded.
-- Evaluation expectations and the holdout flag never enter the container; outputs are judged on the host.
-- Output is capped on the host; failures are classified (`timeout`, `memory`, `load_error`, `infrastructure`…).
-- If Docker is unavailable, nothing can become `verified`.
+- ホストのフォルダはマウントしません。パッケージは tar アーカイブとして流し込み、ホストの環境変数は渡しません。
+- 評価の期待値とホールドアウトの印はコンテナに入りません。出力の判定はホスト側で行います。
+- 出力のサイズはホスト側で制限され、失敗は分類されます（`timeout`・`memory`・`load_error`・`infrastructure` など）。
+- Docker が使えない場合、どの Skill も `verified` にはなりません。
 
-Security model and known gaps: [docs/SECURITY.md](docs/SECURITY.md).
+セキュリティモデルと既知の課題：[docs/SECURITY.md](docs/SECURITY.md)
 
-## Automatic repair
+## 自動修正
 
-When a round fails, the model receives the failing checks with their how-to-fix hints, test tracebacks, and for each
-failing visible eval case its input, expected and actual output (the holdout stays hidden). Rules:
+あるラウンドが失敗すると、モデルには失敗したチェックとその直し方のヒント、テストのトレースバック、そして失敗した
+公開評価ケースごとの入力・期待値・実際の出力が渡されます（ホールドアウトは隠したままです）。ルール：
 
-- at most 3 repair rounds; stop early when two rounds fail identically or the failure cannot be fixed by code;
-- tests are frozen unless the test file itself is broken, so the model cannot weaken them to pass.
+- 修正は最大 3 ラウンド。2 ラウンド続けて同じ失敗になった場合や、コードでは直せない失敗の場合は早めに止めます。
+- テストファイル自体が壊れていない限りテストは固定され、モデルがテストを弱めて合格させることはできません。
 
-## Statuses
+## ステータス
 
-| Status | Meaning | Exportable |
+| ステータス | 意味 | エクスポート |
 |---|---|---|
-| `validation_failed` | at least one static check failed | no |
-| `validated` | every static check passed; behaviour **not** proven (tests or eval cases failed, the sandbox was unavailable, or the Skill is instruction-only) | yes, with a warning |
-| `verified` | code Skill, validated, and in the sandbox: ≥ 3 unit tests all passed, and every eval case (holdout included) raised no error, matched `output_schema`, was deterministic over two runs and met its expectation | yes |
+| `validation_failed` | 静的チェックが少なくとも 1 つ失敗 | 不可 |
+| `validated` | 静的チェックはすべて合格。ただし動作は**証明されていない**（テストや評価ケースが失敗した、サンドボックスが使えなかった、または指示だけの Skill） | 可（警告付き） |
+| `verified` | コード Skill で validated であり、かつサンドボックス内で：ユニットテスト 3 件以上がすべて合格し、すべての評価ケース（ホールドアウトを含む）がエラーなく、`output_schema` に合致し、2 回の実行で同じ結果になり、期待値を満たした | 可 |
 
-## What `verified` does and does not mean
+## verified が意味すること、しないこと
 
-`verified` means the Skill passed **the verification suite configured for it**: its own unit tests and evaluation
-cases, written by the same model from the specification. It does **not** guarantee correct behaviour for every input.
+`verified` は、その Skill が**自分用に用意された検証一式**（同じモデルが仕様から書いたユニットテストと評価ケース）に合格した
+ことを意味します。あらゆる入力に対して正しく動くことを保証するものでは**ありません**。
 
-Measured example (2026-11-14, `qwen2.5-coder` 7B on CPU, independent oracle with hand-written inputs): a CSV-header
-Skill was `verified` but wrong for quoted headers and header-only files, which its own tests did not cover; a TODO/FIXME
-Skill was `verified` and correct on every oracle case. After the prompts asked for format edge cases, two more CSV runs
-ended honestly `validated` because their tests caught the bugs. Evidence:
-[docs/evidence/E2E_REAL_OLLAMA_2026-11-14.md](docs/evidence/E2E_REAL_OLLAMA_2026-11-14.md). Read the code before you run
-an exported Skill.
+実測例（2026-11-14、CPU 上の `qwen2.5-coder` 7B、人が書いた入力による独立したオラクル）：CSV ヘッダーの Skill は `verified`
+でしたが、引用符付きのヘッダーやヘッダーだけのファイルで誤りがありました（自分のテストがそこを扱っていなかったため）。
+TODO/FIXME の Skill は `verified` で、オラクルのすべてのケースで正しく動きました。プロンプトでデータ形式の境界ケースを求める
+ようにした後、さらに 2 回の CSV の実行はテストがバグを見つけたため、正直に `validated` で終わりました。根拠：
+[docs/evidence/E2E_REAL_OLLAMA_2026-11-14.md](docs/evidence/E2E_REAL_OLLAMA_2026-11-14.md)。エクスポートした Skill を
+実行する前に、必ずコードを読んでください。
 
-## Screenshots
+## スクリーンショット
 
-All screenshots are of the running application with real data: five human-written reference Skills and three Skills
-generated by `qwen2.5-coder` on a local machine (captured 2026-11-16).
+すべて実データで動いているアプリの画面です：人が書いた参照 Skill 5 件と、ローカルマシンの `qwen2.5-coder` が生成した
+Skill 3 件（2026-11-16 撮影）。
 
 | | |
 |---|---|
-| **Agent Studio**: a real run, its stages and an honest `validated` outcome<br>![Agent Studio](docs/screenshots/agent-studio-real-run.png) | **Code Workspace**: files of a Skill<br>![Code Workspace](docs/screenshots/code-workspace.png) |
-| **Skill Flow**: structure derived from the files; scanned items are marked approximate<br>![Skill Flow](docs/screenshots/skill-flow.png) | **Validation report**: criteria and sandbox evidence<br>![Validation](docs/screenshots/validation-report.png) |
-| **Evaluations**: pass rate per version of generated Skills<br>![Evaluations](docs/screenshots/evaluations.png) | **Export**: ZIP contents and install commands<br>![Export](docs/screenshots/export.png) |
-| **My Agents**: examples are labelled<br>![My Agents](docs/screenshots/my-agents.png) | **Mobile**<br>![Mobile overview](docs/screenshots/mobile-overview.png) |
+| **Agent Studio**：実際の実行、その各段階、正直な `validated` の結果<br>![Agent Studio](docs/screenshots/agent-studio-real-run.png) | **コードワークスペース**：Skill のファイル<br>![Code Workspace](docs/screenshots/code-workspace.png) |
+| **Skill Flow**：ファイルから導いた構造。スキャンで推定した項目は「おおよそ」と表示<br>![Skill Flow](docs/screenshots/skill-flow.png) | **検証レポート**：基準とサンドボックスの根拠<br>![Validation](docs/screenshots/validation-report.png) |
+| **評価**：生成された Skill のバージョン別合格率<br>![Evaluations](docs/screenshots/evaluations.png) | **エクスポート**：ZIP の中身とインストールコマンド<br>![Export](docs/screenshots/export.png) |
+| **マイエージェント**：サンプルにはラベルが付きます<br>![My Agents](docs/screenshots/my-agents.png) | **モバイル**<br>![Mobile overview](docs/screenshots/mobile-overview.png) |
 
-## Architecture
+## アーキテクチャ
 
 ```mermaid
 flowchart LR
-  subgraph Clients
-    UI[React + TypeScript Studio<br/>incl. React Flow workflow editor]
-    VS[VS Code / Cursor extension]
+  subgraph Clients[クライアント]
+    UI[React + TypeScript Studio<br/>React Flow のワークフローエディタを含む]
+    VS[VS Code / Cursor 拡張機能]
   end
-  subgraph Host[Your machine]
-    API[FastAPI<br/>Skill pipeline, validation, export<br/>workflow validator + runtime]
+  subgraph Host[あなたのマシン]
+    API[FastAPI<br/>Skill パイプライン・検証・エクスポート<br/>ワークフローの検証とランタイム]
     DB[(PostgreSQL)]
-    FS[(Skill packages<br/>STORAGE_DIR)]
-    OL[Model server<br/>Ollama (default) or any<br/>OpenAI-compatible server]
-    DK[[Docker sandbox<br/>one container per run]]
+    FS[(Skill パッケージ<br/>STORAGE_DIR)]
+    OL[モデルサーバー<br/>Ollama（既定）または<br/>OpenAI 互換サーバー]
+    DK[[Docker サンドボックス<br/>実行ごとに 1 コンテナ]]
   end
   UI -- /api --> API
-  VS -- local HTTP --> API
+  VS -- ローカル HTTP --> API
   API --> DB
   API --> FS
   API --> OL
   API -- docker run --> DK
 ```
 
-The Studio (`app.main`) is single-user and local-only. The public demo is a separate process (`app.demo.app`) with its
-own database and storage. Design notes: [docs/architecture.md](docs/architecture.md), [docs/adr/](docs/adr/).
+Studio（`app.main`）は 1 人で使うローカル専用のアプリです。公開デモは独自のデータベースとストレージを持つ別プロセス
+（`app.demo.app`）です。設計メモ：[docs/architecture.md](docs/architecture.md)、[docs/adr/](docs/adr/)
 
-## Technology stack
+## 技術スタック
 
-| Layer | Technology |
+| レイヤー | 技術 |
 |---|---|
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Flow |
-| Backend | Python 3.12, FastAPI, SQLAlchemy, Alembic, Pydantic |
-| Database | PostgreSQL (SQLite in tests) |
-| Model | Ollama by default (`qwen2.5-coder:latest`), or any OpenAI-compatible server (local or hosted, your own key) |
-| Sandbox | Docker, `python:3.12-slim` |
-| Tests | pytest, Vitest, Playwright |
+| フロントエンド | React 19、TypeScript、Vite、Tailwind CSS 4、TanStack Query、React Flow |
+| バックエンド | Python 3.12、FastAPI、SQLAlchemy、Alembic、Pydantic |
+| データベース | PostgreSQL（テストでは SQLite） |
+| モデル | 既定は Ollama（`qwen2.5-coder:latest`）。任意の OpenAI 互換サーバー（ローカル、または自分のキーでホスト型）も可 |
+| サンドボックス | Docker、`python:3.12-slim` |
+| テスト | pytest、Vitest、Playwright |
 
-## Prerequisites
+## 前提条件
 
-| Component | Version |
+| コンポーネント | バージョン |
 |---|---|
-| Node.js / npm | 22+ / 10+ |
-| [uv](https://docs.astral.sh/uv/) | recent (installs Python 3.12 and the API dependencies) |
-| Docker | Docker Desktop or Engine; `docker pull python:3.12-slim` |
-| [Ollama](https://ollama.com) | 0.40+, with `ollama pull qwen2.5-coder` (about 4.7 GB) |
-| Hardware | 16 GB RAM recommended; a GPU makes generation much faster (CPU works, minutes per Skill) |
+| Node.js / npm | 22 以上 / 10 以上 |
+| [uv](https://docs.astral.sh/uv/) | 最近のもの（Python 3.12 と API の依存関係をインストール） |
+| Docker | Docker Desktop または Engine。`docker pull python:3.12-slim` |
+| [Ollama](https://ollama.com) | 0.40 以上と `ollama pull qwen2.5-coder`（約 4.7 GB）。別の OpenAI 互換サーバーを使う場合は不要 |
+| ハードウェア | RAM 16 GB 推奨。GPU があると生成がずっと速くなります（CPU でも動き、Skill 1 件に数分） |
 
-## Installation
+## インストール
+
+ゼロからの詳しい手順とトラブルシューティング（英語）：[docs/INSTALL.md](docs/INSTALL.md)
 
 ```bash
 git clone https://github.com/tanakaseidy3103/AI-Agent-Builder.git
 cd AI-Agent-Builder
-npm install                     # frontend workspace
+npm install                     # フロントエンドのワークスペース
 cd apps/api && uv sync && cd ../..
 docker pull python:3.12-slim
 ollama pull qwen2.5-coder
 ```
 
-## Environment configuration
+## 環境設定
 
 ```bash
-cp .env.example apps/api/.env   # never commit it
+cp .env.example apps/api/.env   # このファイルは絶対にコミットしないでください
 ```
 
-| Variable | Default | Purpose |
+| 変数 | 既定値 | 用途 |
 |---|---|---|
-| `DATABASE_URL` | `postgresql+psycopg://aab:change-me@127.0.0.1:5433/aab` | Studio database |
-| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | model server |
-| `OLLAMA_API_KEY` | empty | only for a remote model server behind an authenticating proxy |
-| `LLM_MODEL` | `qwen2.5-coder:latest` | model used for generation |
-| `LLM_PROVIDER` | `ollama` | `ollama`, or `openai_compatible` for any OpenAI-compatible server (LM Studio, llama.cpp, vLLM, or a hosted provider with your own key) |
-| `LLM_BASE_URL` / `LLM_API_KEY` | empty | `openai_compatible` only: the server's `/v1` URL and your key (sent only there, never logged) |
-| `LLM_TIMEOUT_S` / `LLM_SEED` | `300` / `42` | one model call; fixed seed for reproducible runs |
-| `LLM_NUM_CTX` / `LLM_NUM_PREDICT` | `8192` / `3072` | context window and maximum output tokens |
-| `STORAGE_DIR` | `data` | where Skill packages are stored |
-| `SANDBOX_IMAGE` | `python:3.12-slim` | sandbox image |
-| `STUDIO_LOCAL_ONLY` | `true` | Studio routes answer loopback clients only |
-| `ALLOWED_HOSTS` | `localhost, 127.0.0.1, [::1]` | Host header allowlist (DNS-rebinding defence) |
-| `MAX_REQUEST_BYTES` / `MAX_RUN_INPUT_BYTES` | `2000000` / `1000000` | largest HTTP body / largest run input |
-| `MAX_REPAIR_ROUNDS` / `MAX_CONCURRENT_GENERATIONS` | `3` / `2` | repair attempts per Skill / generations at the same time |
-| `RATE_LIMIT_PER_MINUTE` | `30` | `/v1` requests per API key per minute |
-| `PROJECT_MEMORY_FOLDERS` | empty (off) | `id=path;id2=path` allowlist for the NAS Project Memory SIMULATION |
-| `WORKFLOW_HTTP_ALLOWLIST` | empty | hostnames workflow HTTP nodes may call; empty = no real HTTP calls |
-| `WORKFLOW_TIMEOUT_S` / `WORKFLOW_HTTP_TIMEOUT_S` | `120` / `10` | wall clock for one workflow run / one HTTP request |
-| `WORKFLOW_NODE_OUTPUT_BYTES` / `MAX_CONCURRENT_WORKFLOW_RUNS` | `262144` / `4` | largest node output / queued+running workflow runs |
+| `DATABASE_URL` | `postgresql+psycopg://aab:change-me@127.0.0.1:5433/aab` | Studio のデータベース |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | モデルサーバー（Ollama） |
+| `OLLAMA_API_KEY` | 空 | 認証付きプロキシの後ろにあるリモートのモデルサーバーを使う場合のみ |
+| `LLM_MODEL` | `qwen2.5-coder:latest` | 生成に使うモデル |
+| `LLM_PROVIDER` | `ollama` | `ollama`、または任意の OpenAI 互換サーバー（LM Studio・llama.cpp・vLLM、または自分のキーで使うホスト型）なら `openai_compatible` |
+| `LLM_BASE_URL` / `LLM_API_KEY` | 空 | `openai_compatible` のときのみ：サーバーの `/v1` の URL と自分のキー（そこにだけ送信され、ログには残りません） |
+| `LLM_TIMEOUT_S` / `LLM_SEED` | `300` / `42` | モデル呼び出し 1 回の制限時間、再現性のための固定シード |
+| `LLM_NUM_CTX` / `LLM_NUM_PREDICT` | `8192` / `3072` | コンテキストの長さ、出力トークンの上限 |
+| `STORAGE_DIR` | `data` | Skill パッケージの保存先 |
+| `SANDBOX_IMAGE` | `python:3.12-slim` | サンドボックスのイメージ |
+| `STUDIO_LOCAL_ONLY` | `true` | Studio のルートはループバック（同じマシン）からの接続にのみ応答 |
+| `ALLOWED_HOSTS` | `localhost, 127.0.0.1, [::1]` | Host ヘッダーの許可リスト（DNS リバインディング対策） |
+| `MAX_REQUEST_BYTES` / `MAX_RUN_INPUT_BYTES` | `2000000` / `1000000` | HTTP ボディの上限 / 実行入力の上限 |
+| `MAX_REPAIR_ROUNDS` / `MAX_CONCURRENT_GENERATIONS` | `3` / `2` | Skill ごとの修正回数 / 同時に実行できる生成の数 |
+| `RATE_LIMIT_PER_MINUTE` | `30` | API キーごとの `/v1` リクエスト数（1 分あたり） |
+| `PROJECT_MEMORY_FOLDERS` | 空（無効） | NAS Project Memory SIMULATION 用のフォルダ許可リスト `id=path;id2=path` |
+| `WORKFLOW_HTTP_ALLOWLIST` | 空 | ワークフローの HTTP ノードが呼び出せるホスト名。空なら実際の HTTP 呼び出しは行いません |
+| `WORKFLOW_TIMEOUT_S` / `WORKFLOW_HTTP_TIMEOUT_S` | `120` / `10` | ワークフロー 1 回の制限時間 / HTTP リクエスト 1 回の制限時間 |
+| `WORKFLOW_NODE_OUTPUT_BYTES` / `MAX_CONCURRENT_WORKFLOW_RUNS` | `262144` / `4` | ノード出力の上限 / 待機中＋実行中のワークフロー数の上限 |
 
-Demo Mode uses `DEMO_*` variables in `apps/api/.env.demo` ([template](apps/api/.env.demo.example)).
+デモモードは `apps/api/.env.demo` の `DEMO_*` 変数を使います（[テンプレート](apps/api/.env.demo.example)）。
 
-## Start the backend
+**プライバシー：** Ollama などローカルのモデルサーバーなら、データはマシンの外に出ません。ホスト型のプロバイダを使う場合、
+プロンプト、Skill のコード、AI ステップに渡すワークフローのデータはそのプロバイダに送られ、その規約に従います。
+
+## バックエンドの起動
 
 ```bash
-docker compose up -d db                              # PostgreSQL on 127.0.0.1:5433
+docker compose up -d db                              # PostgreSQL（127.0.0.1:5433）
 cd apps/api
-.venv/Scripts/python.exe -m alembic upgrade head     # macOS/Linux: .venv/bin/python
+.venv/Scripts/python.exe -m alembic upgrade head     # macOS/Linux：.venv/bin/python
 .venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
 ```
 
-Run the API on the host, not in a container: it starts sandbox containers with the host's `docker` CLI.
-Health: `GET /health` (liveness) and `GET /health/ready` (database, sandbox, model).
-Optional: `curl -X POST http://localhost:8000/studio/reference/seed` imports the five reference Skills.
+API はコンテナではなくホスト上で動かしてください。ホストの `docker` コマンドでサンドボックスのコンテナを起動するためです。
+ヘルスチェック：`GET /health`（死活）、`GET /health/ready`（データベース・サンドボックス・モデル）。
+任意：`curl -X POST http://localhost:8000/studio/reference/seed` で参照 Skill 5 件を取り込めます。
 
-On Windows, if `python.exe` is "blocked by an Application Control policy" (Smart App Control), see
-[docs/INSTALL.md](docs/INSTALL.md#troubleshooting). Installation from scratch with troubleshooting: [docs/INSTALL.md](docs/INSTALL.md).
+Windows で `python.exe` が「アプリケーション制御ポリシーによってブロック」される場合（Smart App Control）の回避方法は
+[docs/INSTALL.md](docs/INSTALL.md#troubleshooting) を参照してください。
 
-## Start the frontend
+## フロントエンドの起動
 
 ```bash
-npm run dev:web                 # http://localhost:5173 (proxies /api to port 8000)
+npm run dev:web                 # http://localhost:5173（/api をポート 8000 に転送）
 ```
 
-## Run the tests
+## テストの実行
 
 ```bash
-cd apps/api && .venv/Scripts/python.exe -m pytest -q          # backend; Docker tests are skipped without Docker
-npm test && npm run build                                     # web, VS Code extension and contracts tests; production builds
-cd apps/web && npx playwright test                            # browser tests, desktop + mobile (mocked LLM API)
-cd apps/web && npm run e2e:demo                               # public Demo Mode build
+cd apps/api && .venv/Scripts/python.exe -m pytest -q          # バックエンド。Docker がないと Docker のテストはスキップ
+npm test && npm run build                                     # Web・VS Code 拡張機能・contracts のテストと本番ビルド
+cd apps/web && npx playwright test                            # ブラウザテスト（デスクトップ＋モバイル、モック LLM の API）
+cd apps/web && npm run e2e:demo                               # 公開デモモードのビルド
 cd packages/sdk-python && PYTHONPATH=. python -m pytest tests -q   # Python SDK
-cd apps/api && .venv/Scripts/python.exe -u scripts/e2e_real_ollama.py   # real model + sandbox + independent oracle
+cd apps/api && .venv/Scripts/python.exe -u scripts/e2e_real_ollama.py   # 実モデル＋サンドボックス＋独立オラクル
 ```
 
-Latest results (2026-12-03, branch `feature/workflow-automation`, Windows 11, Docker 29.9.2, real sandbox; no real model
-generation was run, every model reply came from FakeProvider or the scripted server labelled `MOCKED LLM`):
+最新の結果（2026-12-03、ブランチ `feature/workflow-automation`、Windows 11、Docker 29.9.2、実際のサンドボックス。実モデルによる
+生成は実行しておらず、モデルの応答はすべて FakeProvider か `MOCKED LLM` と表示されるスクリプトサーバーのものです）：
 
-| Suite | Result |
+| テスト | 結果 |
 |---|---|
-| Backend (`pytest`) | 459 passed, 1 skipped (a symlink test that needs admin rights on Windows) |
-| Web + VS Code extension + contracts | 100 + 5 + 1 passed; production build OK |
-| Python SDK, UGREEN Skill package | 6 passed, 29 passed |
-| Playwright local, desktop + mobile (real API and sandbox, mocked LLM) | 81 passed, 0 failed, 45 skipped (opt-in real-model and screenshot specs, 2 data-dependent tests, desktop-only specs on the mobile project) |
-| Playwright Demo Mode | 16 passed, 2 skipped (opt-in UX tour) |
-| VS Code extension inside VS Code 1.148 | 10 of 10 integration steps passed |
-| Clean installation from scratch | passed ([docs/INSTALL.md](docs/INSTALL.md#verified-clean-installation-2026-12-03)) |
-| GitHub Actions | api, sdk-python, web and browser E2E jobs green |
+| バックエンド（`pytest`） | 459 件合格、1 件スキップ（Windows で管理者権限が必要なシンボリックリンクのテスト） |
+| Web ＋ VS Code 拡張機能 ＋ contracts | 100 ＋ 5 ＋ 1 件合格、本番ビルド OK |
+| Python SDK、UGREEN Skill パッケージ | 6 件合格、29 件合格 |
+| Playwright（ローカル、デスクトップ＋モバイル、実 API とサンドボックス、モック LLM） | 81 件合格、失敗 0、45 件スキップ（実モデル・スクリーンショット用のオプトイン、データ依存の 2 件、モバイルプロジェクトでのデスクトップ専用テスト） |
+| Playwright デモモード | 16 件合格、2 件スキップ（オプトインの UX ツアー） |
+| VS Code 1.148 上での拡張機能 | 統合テスト 10 ステップすべて合格 |
+| ゼロからのクリーンインストール | 合格（[docs/INSTALL.md](docs/INSTALL.md#verified-clean-installation-2026-12-03)） |
+| GitHub Actions | api・sdk-python・web・ブラウザ E2E のジョブがすべて成功 |
 
-Not run (BLOCKED, not counted as passed): generation with a real local model on this laptop, the extension in
-Cursor, n8n import/export against a running n8n.
+未実施（BLOCKED。合格には数えていません）：このノート PC での実ローカルモデルによる生成、Cursor での拡張機能、
+実際に動いている n8n に対するインポート／エクスポート。
 
-Latest results and what each layer proves: [docs/TESTING.md](docs/TESTING.md).
+最新の結果と各レイヤーが証明すること：[docs/TESTING.md](docs/TESTING.md)
 
-## Generate and export a Skill
+## Skill の生成とエクスポート
 
-1. Open **Agent Studio**, describe the Skill (or pick an example), and choose **Create agent**.
-2. Follow the stages; the run takes a few minutes with a local model.
-3. Open the result: **Files**, **Flow**, **Tests**, **Validation** and **Repairs** show the evidence.
-4. **Export** downloads a ZIP and shows install commands that refuse to overwrite an existing copy, for example into
-   `~/.claude/skills/` (Claude Code) or `~/.agents/skills/` (Codex). Restart the tool afterwards.
+1. **Agent Studio** を開き、作りたい Skill を説明して（またはサンプルを選んで）**エージェントを作成**を押します。
+2. 各段階の進行を確認します。ローカルモデルでは数分かかります。
+3. 結果を開きます。**ファイル**、**Flow**、**テスト**、**検証**、**修正**のタブに根拠が表示されます。
+4. **エクスポート**で ZIP をダウンロードできます。既存のコピーを上書きしないインストールコマンドも表示されます。例：
+   `~/.claude/skills/`（Claude Code）や `~/.agents/skills/`（Codex）。インストール後はツールを再起動してください。
 
-Generated Skills can also be called through the local `/v1` API with an API key, or the Python SDK in
-`packages/sdk-python`.
+生成した Skill は、ローカルの `/v1` API（API キーを使用）や `packages/sdk-python` の Python SDK からも呼び出せます。
 
-## API endpoints
+## API エンドポイント
 
-| Route | Access | Purpose |
+| ルート | アクセス | 用途 |
 |---|---|---|
-| `POST /studio/skills/plan`, `POST /studio/skills/generate`, `GET /studio/jobs/{id}` | Studio (local) | plan and generate a Skill, follow the job |
-| `GET /studio/skills`, `GET /studio/versions/{id}`, `POST /studio/versions/{id}/validate` | Studio (local) | list Skills, read a version and its report, revalidate |
-| `GET /studio/versions/{id}/export/{target}`, `GET /studio/versions/{id}/install/{target}` | Studio (local) | ZIP and install commands (`claude-code`, `codex`, `cursor`, `canonical`) |
-| `POST /studio/api-keys`, `GET /studio/audit`, `GET /studio/evaluations` | Studio (local) | API keys, audit log, evaluation history |
-| `GET /studio/agents`, `GET /studio/events`, WebSocket | Studio (local) | live pipeline roles and events |
-| `GET /studio/project-memory/folders`, `POST /studio/project-memory/ask` | loopback only, off by default | NAS Project Memory SIMULATION |
-| `/studio/workflows/*`, `/studio/executions/*`, `/studio/notifications` | Studio (local) | workflows: generate, import/export, validate, versions, approval, test and production runs, history ([full list](docs/workflows.md#api-local-only-studio-same-guard-as-the-rest-of-the-studio)) |
-| `GET /v1/skills`, `POST /v1/skills/{slug}/run`, `GET /v1/runs/{id}` | `Authorization: Bearer <API key>` | run a stored Skill in the sandbox |
-| `GET /health`, `GET /health/ready` | open | liveness, readiness |
+| `POST /studio/skills/plan`、`POST /studio/skills/generate`、`GET /studio/jobs/{id}` | Studio（ローカル） | Skill の計画と生成、ジョブの追跡 |
+| `GET /studio/skills`、`GET /studio/versions/{id}`、`POST /studio/versions/{id}/validate` | Studio（ローカル） | Skill の一覧、バージョンとレポートの取得、再検証 |
+| `GET /studio/versions/{id}/export/{target}`、`GET /studio/versions/{id}/install/{target}` | Studio（ローカル） | ZIP とインストールコマンド（`claude-code`・`codex`・`cursor`・`canonical`） |
+| `POST /studio/api-keys`、`GET /studio/audit`、`GET /studio/evaluations` | Studio（ローカル） | API キー、監査ログ、評価履歴 |
+| `GET /studio/agents`、`GET /studio/events`、WebSocket | Studio（ローカル） | パイプラインの役割とイベントのライブ表示 |
+| `GET /studio/project-memory/folders`、`POST /studio/project-memory/ask` | ループバックのみ、既定で無効 | NAS Project Memory SIMULATION |
+| `/studio/workflows/*`、`/studio/executions/*`、`/studio/notifications` | Studio（ローカル） | ワークフロー：生成、インポート／エクスポート、検証、バージョン、承認、テスト実行と本番実行、履歴（[一覧](docs/workflows.md#api-local-only-studio-same-guard-as-the-rest-of-the-studio)） |
+| `GET /v1/skills`、`POST /v1/skills/{slug}/run`、`GET /v1/runs/{id}` | `Authorization: Bearer <API キー>` | 保存済みの Skill をサンドボックスで実行 |
+| `GET /health`、`GET /health/ready` | 公開 | 死活確認、準備状態 |
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/skills/<slug>/run -H "Authorization: Bearer <your-api-key>"      -H "content-type: application/json" -d '{"input": {}}'
+curl -X POST http://127.0.0.1:8000/v1/skills/<slug>/run -H "Authorization: Bearer <あなたの API キー>"      -H "content-type: application/json" -d '{"input": {}}'
 ```
 
-## Security model
+## セキュリティモデル
 
-- Studio routes serve the local machine only and refuse cross-site browser requests; there are no user accounts.
-- Generated code runs only in the Docker sandbox: no network, read-only file system, non-root, all capabilities
-  dropped, CPU, memory, process and time limits. It never runs on the host.
-- Static checks reject unsafe instructions, secrets and risky Python before execution (a quality gate, not a
-  security boundary).
-- API keys are stored hashed and can be revoked; Skill runs are logged.
-- Workflows are declarative and run no code; HTTP nodes reach only hosts on `WORKFLOW_HTTP_ALLOWLIST`.
-- Demo Mode is a separate process with its own data and limits; it has no admin, install, `/v1` or Project Memory routes.
-- Details and open risks: [docs/SECURITY.md](docs/SECURITY.md). How to report a vulnerability: [SECURITY.md](SECURITY.md).
+- Studio のルートは同じマシンからの接続にのみ応答し、他サイトからのブラウザリクエストを拒否します。ユーザーアカウントはありません。
+- 生成されたコードは Docker サンドボックスの中だけで動きます：ネットワークなし、読み取り専用のファイルシステム、非 root、
+  すべての capability を削除、CPU・メモリ・プロセス数・時間の制限。ホスト上では決して実行されません。
+- 静的チェックは、実行前に危険な指示、シークレット、リスクのある Python を拒否します（品質ゲートであり、セキュリティの
+  境界ではありません）。
+- API キーはハッシュ化して保存され、失効できます。Skill の実行はログに記録されます。
+- ワークフローは宣言的で、コードを実行しません。HTTP ノードは `WORKFLOW_HTTP_ALLOWLIST` のホストにしか接続しません。
+- デモモードは独自のデータと制限を持つ別プロセスで、管理・インストール・`/v1`・Project Memory のルートを持ちません。
+- 詳細と残っているリスク：[docs/SECURITY.md](docs/SECURITY.md)。脆弱性の報告方法：[SECURITY.md](SECURITY.md)
 
-## Demo Mode
+## デモモード
 
-A visitor-safe backend (`app.demo.app`) for showing the product publicly from the author's machine:
+作者のマシンから製品を公開で見せるための、訪問者向けに安全なバックエンド（`app.demo.app`）です。
 
-- anonymous sessions; each visitor sees only their own jobs plus read-only examples;
-- limits on prompt size, generations per session, sessions per IP, queue length and job time; one generation at a time;
-- an optional access code for presentations; no admin, install or `/v1` routes in that process;
-- one process can serve the built site and its API on one origin, published through a Cloudflare Quick Tunnel.
+- 匿名セッション。訪問者には自分のジョブと読み取り専用のサンプルだけが見えます。
+- プロンプトの長さ、セッションごとの生成数、IP ごとのセッション数、キューの長さ、ジョブ時間に上限があり、生成は 1 件ずつ。
+- 発表用の任意のアクセスコード。このプロセスには管理・インストール・`/v1` のルートがありません。
+- 1 つのプロセスでビルド済みのサイトと API を同じオリジンで提供し、Cloudflare Quick Tunnel で公開できます。
 
-Details: [docs/DEMO.md](docs/DEMO.md), deployment options: [docs/DEPLOY.md](docs/DEPLOY.md), Windows scripts:
-[deploy/homelab/](deploy/homelab/). Hosting your own instance: [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
+詳細：[docs/DEMO.md](docs/DEMO.md)、公開の選択肢：[docs/DEPLOY.md](docs/DEPLOY.md)、Windows 用スクリプト：
+[deploy/homelab/](deploy/homelab/)。自分でインスタンスをホストする方法：[docs/SELF_HOSTING.md](docs/SELF_HOSTING.md)
 
-## NAS Project Memory (SIMULATION)
+## NAS Project Memory（SIMULATION）
 
-`apps/api/app/nas/` runs the read workflow of the UGREEN Skill on a local folder: Planner → Researcher (documented
-read actions `ug-filesystem ls/find/cat`, `ug-knowledge collect-evidence`, served by a local adapter) → Analyst
-(rules for decisions, tasks, owners, deadlines, risks, requirements, conflicts, duplicates) → Reviewer (every
-confirmed claim must quote text that exists in the folder). No model call; about 15 ms on the sample project.
+`apps/api/app/nas/` は、UGREEN Skill の読み取りワークフローをローカルフォルダ上で実行します：Planner → Researcher（文書化された
+読み取り操作 `ug-filesystem ls/find/cat`、`ug-knowledge collect-evidence` をローカルアダプタが提供）→ Analyst（決定事項、タスク、
+担当者、期限、リスク、要件、矛盾、重複のルール）→ Reviewer（確定したすべての主張は、フォルダ内に実在するテキストを引用する
+必要があります）。モデルは呼び出さず、サンプルプロジェクトで約 15 ms です。
 
 ```bash
-cd apps/api && python scripts/project_memory_sim.py   # sample project, prints a cited answer marked SIMULATION
+cd apps/api && python scripts/project_memory_sim.py   # サンプルプロジェクト。SIMULATION と明記された引用付きの回答を表示
 ```
 
-**This is not a UGREEN integration.** On a NAS, the Skill runs inside Uliya and the platform experts do the work; the
-Skill Kit documents no off-device API, so the `UliyaAdapter` refuses rather than pretending. Design, security model,
-tests and gaps: [docs/NAS_PROJECT_MEMORY.md](docs/NAS_PROJECT_MEMORY.md).
+**これは UGREEN との連携ではありません。** NAS 上では Skill は Uliya の中で動き、プラットフォームのエキスパートが処理を行います。
+Skill Kit には端末外から使える API が文書化されていないため、`UliyaAdapter` は動作を偽らずに拒否します。設計、セキュリティモデル、
+テスト、課題：[docs/NAS_PROJECT_MEMORY.md](docs/NAS_PROJECT_MEMORY.md)
 
-## Limitations and roadmap
+## 制限事項とロードマップ
 
-- Generated code quality depends on the local model. With 7B models on CPU, `verified` is rare (0/42 in benchmark C,
-  2026-11-06) and can be wrong for untested inputs (see above). Generation takes minutes.
-- The Studio has no user accounts or multi-tenant isolation; only Demo Mode may be exposed.
-- Generation jobs and workflow executions run inside the API process; a restart interrupts them.
-- Cursor: the export adapter and the extension are built for it, but neither has been run in Cursor yet (not installed
-  on the development machine). The extension is tested in VS Code 1.148.
-- Workflows: no loops, webhook/schedule triggers, email/chat channels or live n8n API integration; n8n import/export is
-  tested with hand-written documents in n8n's format, not against a running n8n ([details](docs/workflows.md#not-implemented)).
-- The OpenAI-compatible provider is tested against a local compatible server; no call to a paid hosted provider was made.
+- 生成されるコードの品質はモデルに左右されます。CPU 上の 7B モデルでは `verified` はまれで（2026-11-06 のベンチマーク C で
+  0/42）、テストされていない入力では誤ることがあります（上記参照）。生成には数分かかります。
+- Studio にはユーザーアカウントやマルチテナントの分離がありません。公開してよいのはデモモードだけです。
+- 生成ジョブとワークフローの実行は API のプロセス内で動くため、再起動すると中断されます。
+- Cursor：エクスポートアダプタと拡張機能は Cursor 向けに作られていますが、どちらもまだ Cursor では実行していません
+  （開発マシンに未インストール）。拡張機能は VS Code 1.148 でテスト済みです。
+- ワークフロー：ループ、Webhook／スケジュールのトリガー、メール／チャットの通知、n8n API との連携はありません。n8n の
+  インポート／エクスポートは n8n の形式で手書きした文書でテストしたもので、実際に動いている n8n では確認していません
+  （[詳細](docs/workflows.md#not-implemented)）。
+- OpenAI 互換プロバイダは、ローカルの互換サーバーでテストしています。有料のホスト型プロバイダへの実際の呼び出しは行っていません。
 
-Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md). Roadmap: [ROADMAP.md](ROADMAP.md).
+一覧：[docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)。ロードマップ：[ROADMAP.md](ROADMAP.md)
 
 ## UGREEN Hackathon 2026
 
-[hackathons/ugreen-2026/](hackathons/ugreen-2026/) contains **NAS Project Memory**, a Skill written during the
-UGREEN Hackathon 2026 on AI NAS in UGREEN's own Skill format (Markdown that delegates to NAS experts). It is
-independent from the code in this repository and has not yet run on a NAS (finalists get one remote-access day on a
-UGREEN AI NAS). The local harness above tests its read workflow in SIMULATION only.
+[hackathons/ugreen-2026/](hackathons/ugreen-2026/) には、AI NAS をテーマにした UGREEN Hackathon 2026 で UGREEN 独自の Skill 形式
+（NAS のエキスパートに処理を委ねる Markdown）で書かれた Skill、**NAS Project Memory** が入っています。このリポジトリの
+コードとは独立しており、まだ NAS 上では動かしていません（決勝進出者は UGREEN AI NAS へのリモートアクセスが 1 日与えられます）。
+上記のローカルハーネスは、その読み取りワークフローを SIMULATION としてのみテストします。
 
-## Repository structure
+## リポジトリ構成
 
 ```text
-apps/api/            FastAPI backend: pipeline, validation, sandbox, Studio and Demo APIs, tests
-apps/api/app/nas/    NAS Project Memory SIMULATION harness (read-only, local folders)
-apps/api/app/workflows/ workflow schema, validator, runtime, AI generator, n8n import/export
-apps/web/            React Studio, Vitest unit tests, Playwright end-to-end tests
-apps/vscode/         VS Code / Cursor extension (thin client of the local API) and its tests
-packages/contracts/  shared JSON Schema contracts
-packages/sdk-python/ Python SDK for the /v1 API
-skills/reference/    five human-written reference Skills used as benchmarks and examples
-deploy/              deployment templates and Windows homelab scripts
-docs/                architecture, Skill format, security, testing, deployment, benchmarks, evidence
-docs/ja/             Japanese documentation
-docs/screenshots/    current application screenshots used in this README
-hackathons/          UGREEN Hackathon 2026 Skill and submission material
+apps/api/               FastAPI バックエンド：パイプライン、検証、サンドボックス、Studio とデモの API、テスト
+apps/api/app/nas/       NAS Project Memory SIMULATION ハーネス（読み取り専用、ローカルフォルダ）
+apps/api/app/workflows/ ワークフローのスキーマ、検証、ランタイム、AI 生成、n8n のインポート／エクスポート
+apps/web/               React の Studio、Vitest のユニットテスト、Playwright の E2E テスト
+apps/vscode/            VS Code / Cursor 拡張機能（ローカル API の薄いクライアント）とそのテスト
+packages/contracts/     共有の JSON Schema コントラクト
+packages/sdk-python/    /v1 API 用の Python SDK
+skills/reference/       ベンチマークとサンプルとして使う、人が書いた参照 Skill 5 件
+deploy/                 デプロイ用テンプレートと Windows ホームラボ用スクリプト
+docs/                   アーキテクチャ、Skill 形式、セキュリティ、テスト、デプロイ、ベンチマーク、根拠資料
+docs/ja/                日本語のドキュメント
+docs/screenshots/       この README で使っている最新のスクリーンショット
+hackathons/             UGREEN Hackathon 2026 の Skill と提出資料
 ```
 
-## Contributing and license
+## コントリビューションとライセンス
 
-AI Agent Builder is free and local-first: no paid plans, no feature gates, no telemetry, no mandatory paid AI
-provider. Start with [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md) and the
-[roadmap](ROADMAP.md). Installation from scratch: [docs/INSTALL.md](docs/INSTALL.md). Hosting your own instance:
-[docs/SELF_HOSTING.md](docs/SELF_HOSTING.md). Security reports: [SECURITY.md](SECURITY.md) (privately, never in a public issue).
+AI Agent Builder は無料でローカルファーストです：有料プランなし、機能制限なし、テレメトリなし、有料 AI プロバイダの必須化なし。
+まずは [CONTRIBUTING.md](CONTRIBUTING.md)、[行動規範](CODE_OF_CONDUCT.md)、[ロードマップ](ROADMAP.md) をご覧ください。
+ゼロからのインストール：[docs/INSTALL.md](docs/INSTALL.md)。自分でホストする方法：[docs/SELF_HOSTING.md](docs/SELF_HOSTING.md)。
+セキュリティの報告：[SECURITY.md](SECURITY.md)（公開の Issue ではなく、非公開で報告してください）。
 
-**Licence:** not chosen yet, so for now all rights are reserved by the author. The assessment (MIT vs Apache 2.0) is in
-[docs/OPEN_SOURCE_READINESS.md](docs/OPEN_SOURCE_READINESS.md).
+**ライセンス：** まだ決まっていないため、現時点ではすべての権利が作者に留保されています。MIT と Apache 2.0 の比較検討は
+[docs/OPEN_SOURCE_READINESS.md](docs/OPEN_SOURCE_READINESS.md) にあります。
