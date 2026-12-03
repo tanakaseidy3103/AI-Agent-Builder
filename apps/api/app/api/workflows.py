@@ -179,6 +179,55 @@ def generate_draft(body: GenerateIn, s: Session = Depends(get_session), provider
     return out
 
 
+class ImportIn(BaseModel):
+    document: dict
+
+
+NATIVE_FORMAT = "aab-workflow"
+
+
+@router.post("/workflows/import")
+def import_document(body: ImportIn, s: Session = Depends(get_session)) -> dict:
+    """A native export (format aab-workflow) or an n8n workflow JSON -> draft + report. Nothing is saved."""
+    from app.workflows import n8n
+    from app.workflows.generator import layout
+    doc = body.document
+    _size_ok(doc)
+    if doc.get("format") == NATIVE_FORMAT:
+        if doc.get("format_version") != 1 or not isinstance(doc.get("definition"), dict):
+            raise HTTPException(422, "unsupported aab-workflow document (expected format_version 1 with a definition)")
+        out = {"source_format": NATIVE_FORMAT, "name": str(doc.get("name") or "Imported workflow")[:120],
+               "description": str(doc.get("description") or "")[:2000], "definition": doc["definition"],
+               "mapped": [], "warnings": [], "unmapped": []}
+    else:
+        try:
+            out = {"source_format": "n8n", "description": "Imported from n8n", **n8n.import_workflow(doc)}
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        if not any("position" in nd for nd in out["definition"]["nodes"]):
+            out["definition"] = layout(out["definition"])
+    out["report"] = validate(out["definition"], s)[0]
+    out["saved"] = False
+    audit(s, "workflow.imported", None, format=out["source_format"], unmapped=len(out["unmapped"]))
+    s.commit()
+    return out
+
+
+@router.get("/workflows/{wid}/versions/{n}/export/{fmt}")
+def export_version(wid: str, n: int, fmt: Literal["native", "n8n"], s: Session = Depends(get_session)) -> dict:
+    """native: re-importable document. n8n: best-effort n8n JSON + warnings (never contains credentials)."""
+    from app.workflows import n8n
+    w = _get(s, wid)
+    v = _get_version(s, w, n)
+    audit(s, "workflow.exported", v.id, format=fmt)
+    s.commit()
+    if fmt == "native":
+        return {"document": {"format": NATIVE_FORMAT, "format_version": 1, "name": w.name, "description": w.description,
+                             "version": v.version, "definition": v.definition}, "warnings": []}
+    out = n8n.export_workflow(w.name, v.definition)
+    return {"document": out["workflow"], "warnings": out["warnings"]}
+
+
 @router.post("/workflows/validate")
 def validate_definition(body: DefinitionIn, s: Session = Depends(get_session)) -> dict:
     _size_ok(body.definition)
