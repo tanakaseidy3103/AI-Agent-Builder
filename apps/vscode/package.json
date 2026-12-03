@@ -1,0 +1,69 @@
+{
+  "name": "ai-agent-builder-vscode",
+  "displayName": "AI Agent Builder",
+  "description": "Generate, validate and install AI Skills and test business workflows from VS Code or Cursor, using your local AI Agent Builder.",
+  "version": "0.1.0",
+  "publisher": "ai-agent-builder-local",
+  "private": true,
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "https://github.com/tanakaseidy3103/AI-Agent-Builder" },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "configuration": {
+      "title": "AI Agent Builder",
+      "properties": {
+        "aiAgentBuilder.apiUrl": { "type": "string", "default": "http://127.0.0.1:8000", "description": "Local AI Agent Builder API. Must be on this machine: the Studio API only answers loopback clients." },
+        "aiAgentBuilder.studioUrl": { "type": "string", "default": "http://localhost:5173", "description": "Web Studio address, for 'Open in Studio'." }
+      }
+    },
+    "viewsContainers": { "activitybar": [{ "id": "aiAgentBuilder", "title": "AI Agent Builder", "icon": "media/icon.svg" }] },
+    "views": { "aiAgentBuilder": [
+      { "id": "aiAgentBuilder.skills", "name": "Skills" },
+      { "id": "aiAgentBuilder.workflows", "name": "Workflows" }
+    ] },
+    "commands": [
+      { "command": "aiAgentBuilder.refresh", "title": "Refresh", "category": "AI Agent Builder", "icon": "$(refresh)" },
+      { "command": "aiAgentBuilder.checkConnection", "title": "Check connection to the local API", "category": "AI Agent Builder" },
+      { "command": "aiAgentBuilder.generateSkill", "title": "Generate a Skill from a description", "category": "AI Agent Builder", "icon": "$(sparkle)" },
+      { "command": "aiAgentBuilder.openSkill", "title": "Open Skill files", "category": "AI Agent Builder" },
+      { "command": "aiAgentBuilder.validateSkill", "title": "Validate Skill (sandbox)", "category": "AI Agent Builder" },
+      { "command": "aiAgentBuilder.installSkill", "title": "Install Skill into this workspace…", "category": "AI Agent Builder" },
+      { "command": "aiAgentBuilder.analyzeWorkspace", "title": "Analyze this workspace", "category": "AI Agent Builder" },
+      { "command": "aiAgentBuilder.testWorkflow", "title": "Test-run a workflow", "category": "AI Agent Builder", "icon": "$(play)" },
+      { "command": "aiAgentBuilder.openStudio", "title": "Open in Web Studio", "category": "AI Agent Builder", "icon": "$(link-external)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "aiAgentBuilder.generateSkill", "when": "view == aiAgentBuilder.skills", "group": "navigation" },
+        { "command": "aiAgentBuilder.refresh", "when": "view == aiAgentBuilder.skills || view == aiAgentBuilder.workflows", "group": "navigation" },
+        { "command": "aiAgentBuilder.openStudio", "when": "view == aiAgentBuilder.workflows", "group": "navigation" }
+      ],
+      "view/item/context": [
+        { "command": "aiAgentBuilder.installSkill", "when": "view == aiAgentBuilder.skills && viewItem == skill", "group": "1_actions" },
+        { "command": "aiAgentBuilder.validateSkill", "when": "view == aiAgentBuilder.skills && viewItem =~ /^skill/", "group": "1_actions" },
+        { "command": "aiAgentBuilder.openSkill", "when": "view == aiAgentBuilder.skills && viewItem =~ /^skill/", "group": "1_actions" },
+        { "command": "aiAgentBuilder.testWorkflow", "when": "view == aiAgentBuilder.workflows && viewItem == workflow", "group": "inline" },
+        { "command": "aiAgentBuilder.openStudio", "when": "view == aiAgentBuilder.workflows && viewItem == workflow", "group": "1_actions" }
+      ],
+      "editor/context": [
+        { "command": "aiAgentBuilder.generateSkill", "when": "editorHasSelection", "group": "aiAgentBuilder" }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "tsc -p . && node --test \"out/test/unit/*.test.js\"",
+    "test:vscode": "tsc -p . && node out/test/runIntegration.js",
+    "package": "tsc -p . && vsce package --no-dependencies --skip-license --out ai-agent-builder.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "1.90.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "typescript": "^7.0.2"
+  }
+}
