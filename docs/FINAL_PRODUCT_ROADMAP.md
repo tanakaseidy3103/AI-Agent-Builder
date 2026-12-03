@@ -1,5 +1,8 @@
 # Final product roadmap: Phase 0 audit
 
+> **Historical record (2026-11).** This was the Phase 0 audit and plan. Several items have since been built or
+> superseded (for example the workflow canvas it advised against). The current plan is [ROADMAP.md](../ROADMAP.md).
+
 Audit date: 2026-11-05 · HEAD `3163dc2` (branch `main`, only branch, never pushed) · application code not modified during this audit.
 Sources: running code and tests, `docs/benchmarks/20261105-121419.*`, `docs/evidence/*`, and three completed specialist audits
 (AI platform, product, architecture). The QA and security specialist audits **did not finish** (their session ended);
