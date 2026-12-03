@@ -51,7 +51,7 @@ def _plan_preview(spec: dict) -> dict:
 
 
 def _provider_for(model: str | None, default: LLMProvider) -> LLMProvider:
-    """The requested model, only if the local Ollama really has it installed."""
+    """The requested model, only if the configured model server really offers it."""
     if not model or model == settings.llm_model:
         return default
     try:
@@ -59,8 +59,9 @@ def _provider_for(model: str | None, default: LLMProvider) -> LLMProvider:
     except llm.LLMError as e:
         raise HTTPException(503, str(e)) from e
     if not ok:
-        raise HTTPException(422, f"model {model!r} is not installed in the local Ollama")
-    return llm.OllamaProvider(settings.ollama_base_url, model)
+        raise HTTPException(422, f"model {model!r} is not installed in the local Ollama" if settings.llm_provider == "ollama"
+                            else f"model {model!r} is not offered by the model server ({settings.llm_base_url})")
+    return llm.provider_for(model)
 
 
 @router.post("/skills/plan")

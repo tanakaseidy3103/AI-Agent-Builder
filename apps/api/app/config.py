@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -11,6 +12,11 @@ class Settings(BaseSettings):
     # "Authorization: Bearer <key>" on every call. Empty = no header (local Ollama). Never logged.
     ollama_api_key: str = ""
     llm_model: str = "qwen2.5-coder:latest"  # benchmark 20261106-075956: 17/35 tests vs 1/44 for llama3.2:3b
+    # Model server. "ollama" (default, local) or "openai_compatible": any server speaking the OpenAI Chat Completions
+    # API with the user's own key: OpenAI, OpenRouter, Groq, ... or local LM Studio, llama.cpp server, vLLM.
+    llm_provider: Literal["ollama", "openai_compatible"] = "ollama"
+    llm_base_url: str = ""  # openai_compatible only, e.g. https://api.openai.com/v1 or http://localhost:1234/v1
+    llm_api_key: str = ""  # openai_compatible only; sent only to llm_base_url, never logged or returned
     llm_timeout_s: float = 300
     llm_seed: int = 42
     llm_num_ctx: int = 8192

@@ -49,7 +49,12 @@ def sandbox_ok() -> bool:
 
 
 def model_ok(base_url: str | None = None) -> bool:
-    from app.llm import ollama_auth
+    from app.llm import LLMError, OpenAICompatibleProvider, ollama_auth
+    if settings.llm_provider == "openai_compatible" and base_url is None:
+        try:
+            return bool(OpenAICompatibleProvider(settings.llm_base_url, settings.llm_model, settings.llm_api_key).models())
+        except LLMError:
+            return False
     r = httpx.get(f"{(base_url or settings.ollama_base_url).rstrip('/')}/api/tags", timeout=2, **ollama_auth())
     return r.status_code == 200
 

@@ -1,5 +1,7 @@
 """LLM provider abstraction. Ollama first; hosted providers implement the same protocol."""
 import json
+import re
+import time
 from typing import Protocol
 
 import httpx
@@ -82,6 +84,95 @@ class OllamaProvider:
         return self._chat(system, user, None)
 
 
+_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
+
+
+class OpenAICompatibleProvider:
+    """Any server speaking the OpenAI Chat Completions API (OpenAI, OpenRouter, Groq, … or local LM Studio, llama.cpp
+    server, vLLM). Optional: the default stays a local Ollama. The user's key (LLM_API_KEY) is sent only to
+    LLM_BASE_URL as a Bearer token and is never logged, stored or put into an error message."""
+
+    def __init__(self, base_url: str, model: str, api_key: str = "", timeout: float | None = None, seed: int | None = None):
+        self.name = f"openai-compatible:{model}"
+        self._url, self._model, self._key = base_url.rstrip("/"), model, api_key
+        self._timeout = timeout or settings.llm_timeout_s
+        self._seed = settings.llm_seed if seed is None else seed
+        self.usage: list[dict] = []  # mapped onto the same keys as Ollama's, for usage_summary()
+
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self._key}"} if self._key else {}
+
+    def _safe(self, text: str) -> str:
+        return text.replace(self._key, "[redacted]") if self._key else text
+
+    def _post(self, body: dict) -> httpx.Response:
+        if not self._url:
+            raise LLMError("LLM_PROVIDER=openai_compatible needs LLM_BASE_URL (e.g. http://localhost:1234/v1)")
+        try:
+            return httpx.post(f"{self._url}/chat/completions", json=body, headers=self._headers(), timeout=self._timeout)
+        except httpx.TimeoutException as e:
+            raise LLMError(f"model server timed out after {self._timeout:.0f}s ({self._model})") from e
+        except httpx.HTTPError as e:
+            raise LLMError(f"model server unreachable at {self._url}: {e.__class__.__name__}") from e
+
+    def _chat(self, system: str, user: str, json_mode: bool) -> str:
+        body = {"model": self._model, "temperature": 0.2, "seed": self._seed, "max_tokens": settings.llm_num_predict,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if json_mode:
+            body["response_format"] = {"type": "json_object"}
+        t0 = time.monotonic()
+        r = self._post(body)
+        if r.status_code == 400 and json_mode and "response_format" in r.text:
+            body.pop("response_format")  # servers without JSON mode: the schema is still in the system prompt
+            r = self._post(body)
+        if r.status_code in (401, 403):
+            raise LLMError(f"model server refused the request (HTTP {r.status_code}): check LLM_API_KEY")
+        if r.status_code != 200:
+            raise LLMError(self._safe(f"model server error {r.status_code}: {r.text[:200]}"))
+        try:
+            data = r.json()
+            choice = data["choices"][0]
+            content = choice["message"]["content"] or ""
+        except (ValueError, KeyError, IndexError, TypeError) as e:
+            raise LLMError("unexpected response shape from the model server") from e
+        u = data.get("usage") or {}
+        self.usage.append({"prompt_eval_count": u.get("prompt_tokens"), "eval_count": u.get("completion_tokens"),
+                           "total_duration": int((time.monotonic() - t0) * 1e9), "eval_duration": None, "load_duration": 0})
+        if choice.get("finish_reason") == "length":
+            raise LLMError(f"model output truncated at max_tokens={settings.llm_num_predict} (finish_reason=length)")
+        return content
+
+    def complete_json(self, system: str, user: str, schema: dict) -> dict:
+        text = self._chat(f"{system}\n\nReply with ONE JSON object only, matching this JSON Schema:\n{json.dumps(schema)}", user, True)
+        m = _FENCE.match(text)
+        try:
+            data = json.loads(m.group(1) if m else text)
+        except json.JSONDecodeError as e:
+            raise LLMError("model returned invalid JSON") from e
+        if not isinstance(data, dict):
+            raise LLMError("model returned non-object JSON")
+        return data
+
+    def complete(self, system: str, user: str) -> str:
+        return self._chat(system, user, False)
+
+    def models(self) -> list[str]:
+        if not self._url:
+            raise LLMError("LLM_PROVIDER=openai_compatible needs LLM_BASE_URL")
+        try:
+            r = httpx.get(f"{self._url}/models", headers=self._headers(), timeout=5)
+        except httpx.HTTPError as e:
+            raise LLMError(f"model server unreachable at {self._url}: {e.__class__.__name__}") from e
+        if r.status_code in (401, 403):
+            raise LLMError(f"model server refused the request (HTTP {r.status_code}): check LLM_API_KEY")
+        if r.status_code != 200:
+            raise LLMError(f"model server error {r.status_code} listing models")
+        try:
+            return sorted(m["id"] for m in r.json().get("data", []))
+        except (ValueError, KeyError, TypeError) as e:
+            raise LLMError("unexpected /models response from the model server") from e
+
+
 class FakeProvider:
     """Deterministic provider for tests: returns queued responses in order."""
 
@@ -121,7 +212,10 @@ def usage_summary(calls: list[dict]) -> dict | None:
 
 
 def running_models() -> list[dict]:
-    """What Ollama has loaded right now and how much of it sits in GPU memory (GET /api/ps). [] when unavailable."""
+    """What Ollama has loaded right now and how much of it sits in GPU memory (GET /api/ps). [] when unavailable
+    (and always [] for an OpenAI-compatible server, which does not report it)."""
+    if settings.llm_provider == "openai_compatible":
+        return []
     try:
         r = httpx.get(f"{settings.ollama_base_url.rstrip('/')}/api/ps", timeout=5, **ollama_auth())
         r.raise_for_status()
@@ -134,12 +228,22 @@ def running_models() -> list[dict]:
         return []
 
 
+def provider_for(model: str) -> LLMProvider:
+    """A provider of the configured kind (LLM_PROVIDER) for `model`."""
+    if settings.llm_provider == "openai_compatible":
+        return OpenAICompatibleProvider(settings.llm_base_url, model, settings.llm_api_key)
+    return OllamaProvider(settings.ollama_base_url, model)
+
+
 def get_provider() -> LLMProvider:
-    return OllamaProvider(settings.ollama_base_url, settings.llm_model)
+    return provider_for(settings.llm_model)
 
 
 def installed_models() -> list[str]:
-    """Models the local Ollama has pulled. The only names a request may choose from."""
+    """Models the configured server offers (Ollama: pulled models; OpenAI-compatible: GET /models). The only names a
+    request may choose from."""
+    if settings.llm_provider == "openai_compatible":
+        return OpenAICompatibleProvider(settings.llm_base_url, settings.llm_model, settings.llm_api_key).models()
     try:
         r = httpx.get(f"{settings.ollama_base_url.rstrip('/')}/api/tags", timeout=5, **ollama_auth())
         if r.status_code in (401, 403):  # reachable, but the proxy in front of it refused the key
