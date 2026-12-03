@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -134,6 +134,95 @@ class AgentEventRow(Base):
     def to_contract(self) -> dict:
         return {"id": self.id, "agent_id": self.agent_id, "run_id": self.run_id, "state": self.state,
                 "message": self.message, "at": self.at.isoformat()}
+
+
+class Workflow(Base):
+    __tablename__ = "workflows"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    versions: Mapped[list["WorkflowVersion"]] = relationship(back_populates="workflow", order_by="WorkflowVersion.version")
+
+
+class WorkflowVersion(Base):
+    """Immutable: saving a workflow always creates the next version."""
+    __tablename__ = "workflow_versions"
+    __table_args__ = (UniqueConstraint("workflow_id", "version"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    workflow_id: Mapped[str] = mapped_column(ForeignKey("workflows.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    definition: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(16))  # valid | invalid (app/workflows/validation.py)
+    report: Mapped[dict] = mapped_column(JSON)
+    source: Mapped[str] = mapped_column(String(16), default="manual")  # manual | ai | import | duplicate
+    prompt: Mapped[str | None] = mapped_column(Text)  # the request an AI-generated version came from
+    note: Mapped[str | None] = mapped_column(String(200))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # human approval for production runs
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    workflow: Mapped[Workflow] = relationship(back_populates="versions")
+
+
+class WorkflowExecution(Base):
+    __tablename__ = "workflow_executions"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    workflow_id: Mapped[str] = mapped_column(ForeignKey("workflows.id"), index=True)
+    workflow_version_id: Mapped[str] = mapped_column(ForeignKey("workflow_versions.id"), index=True)
+    mode: Mapped[str] = mapped_column(String(8))  # test | run
+    status: Mapped[str] = mapped_column(String(16), index=True)  # queued | running | completed | failed | cancelled
+    input: Mapped[dict] = mapped_column(JSON)
+    output: Mapped[dict | list | str | int | float | bool | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    retry_of: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+
+
+class WorkflowNodeExecution(Base):
+    __tablename__ = "workflow_node_executions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(ForeignKey("workflow_executions.id"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    node_id: Mapped[str] = mapped_column(String(40))
+    node_type: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))  # completed | failed | skipped
+    input: Mapped[dict | list | str | int | float | bool | None] = mapped_column(JSON)  # resolved configuration
+    output: Mapped[dict | list | str | int | float | bool | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    mocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)  # e.g. Skill version, model, HTTP status
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class WorkflowRecord(Base):
+    """The built-in store behind `database` nodes. Test runs write the "test" namespace, production runs "live"."""
+    __tablename__ = "workflow_records"
+    __table_args__ = (UniqueConstraint("workflow_id", "namespace", "collection", "key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    workflow_id: Mapped[str] = mapped_column(ForeignKey("workflows.id"), index=True)
+    namespace: Mapped[str] = mapped_column(String(8))
+    collection: Mapped[str] = mapped_column(String(40))
+    key: Mapped[str] = mapped_column(String(200))
+    value: Mapped[dict | list | str | int | float | bool | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class WorkflowNotification(Base):
+    __tablename__ = "workflow_notifications"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    workflow_id: Mapped[str] = mapped_column(ForeignKey("workflows.id"), index=True)
+    execution_id: Mapped[str] = mapped_column(String(32), index=True)
+    mode: Mapped[str] = mapped_column(String(8))
+    recipient: Mapped[str] = mapped_column(String(200))
+    message: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 SECRET_KEYS = ("key", "token", "password", "secret", "authorization")

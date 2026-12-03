@@ -10,6 +10,7 @@ from app.config import settings
 from app.db import SessionLocal, get_session_factory
 from app.readiness import readiness
 from app.skills.pipeline import fail_interrupted_jobs
+from app.workflows.engine import fail_interrupted_executions
 
 
 @asynccontextmanager
@@ -17,6 +18,7 @@ async def lifespan(_: FastAPI):
     try:
         with SessionLocal() as s:
             fail_interrupted_jobs(s)
+            fail_interrupted_executions(s)
     except OperationalError:
         pass  # DB not up yet: requests will report it; never block startup on the sweep
     yield
