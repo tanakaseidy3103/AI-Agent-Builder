@@ -33,9 +33,9 @@ Start the API first (`cd apps/api && python -m uvicorn app.main:app`), and Docke
 | Suite | Command | What it proves |
 |---|---|---|
 | Unit (client) | `npm test -w apps/vscode` | HTTP client against a real local HTTP server: local-only URL rule, error messages, raw file text, polling limits, plan/execution texts. Runs in CI |
-| Integration (real VS Code) | `VSCODE_PATH=<Code.exe> npm run test:vscode -w apps/vscode` | Launches VS Code with the extension in an **isolated profile** against the mocked-LLM API (`apps/api/scripts/e2e_mock_server.py`, Docker running) and runs 10 steps: commands, connection, Skills view, file viewer, workspace analysis, install refused/approved/blocked, generation, workflow test, non-local URL refused. The only stand-in is the user's click on dialogs |
+| Integration (real VS Code) | `VSCODE_PATH=<Code.exe> npm run test:vscode -w apps/vscode` | Launches VS Code with the extension in an **isolated profile** against the mocked-LLM API (`apps/api/scripts/e2e_mock_server.py`, Docker running) and runs 13 steps, including project-context preview/consent, ignored and out-of-workspace rejection, context non-persistence, install approval, generation, and workflow testing. The only stand-in is the user's click on dialogs |
 
 Compatibility: built against `@types/vscode` **1.90** (`engines.vscode ^1.90.0`) so it uses no API newer than that,
-because Cursor ships an older VS Code base. **Tested in VS Code 1.148. Not yet tested in Cursor** (not installed on the
+because Cursor ships an older VS Code base. **Tested in VS Code 1.150. Not yet tested in Cursor** (not installed on the
 development machine). Manual Cursor check: install the .vsix, open a Python folder, run *Check connection*, *Analyze
 this workspace*, *Install Skill…* (approve and refuse) and *Test-run a workflow*, and compare with the table above.

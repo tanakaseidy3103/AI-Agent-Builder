@@ -282,17 +282,18 @@ cd packages/sdk-python && PYTHONPATH=. python -m pytest tests -q   # Python SDK
 cd apps/api && .venv/Scripts/python.exe -u scripts/e2e_real_ollama.py   # 実モデル＋サンドボックス＋独立オラクル
 ```
 
-最新の結果（2026-12-03、ブランチ `feature/workflow-automation`、Windows 11、Docker 29.9.2、実際のサンドボックス。実モデルによる
-生成は実行しておらず、モデルの応答はすべて FakeProvider か `MOCKED LLM` と表示されるスクリプトサーバーのものです）：
+ローカル検証結果（2026-12-12、ブランチ `feature/vscode-first-experience`、Windows 11、Docker 29.9.2、実際のサンドボックス。実モデルによる
+生成は実行しておらず、モデルの応答はすべて FakeProvider か `MOCKED LLM` と表示されるスクリプトサーバーのものです）。
+Playwright、デモモード、UGREEN Skill、クリーンインストール、CI の各結果は 2026-12-03 時点の記録です：
 
 | テスト | 結果 |
 |---|---|
 | バックエンド（`pytest`） | 459 件合格、1 件スキップ（Windows で管理者権限が必要なシンボリックリンクのテスト） |
-| Web ＋ VS Code 拡張機能 ＋ contracts | 100 ＋ 5 ＋ 1 件合格、本番ビルド OK |
+| Web ＋ VS Code 拡張機能 ＋ contracts | 100 ＋ 10 ＋ 1 件合格、本番ビルド OK |
 | Python SDK、UGREEN Skill パッケージ | 6 件合格、29 件合格 |
 | Playwright（ローカル、デスクトップ＋モバイル、実 API とサンドボックス、モック LLM） | 81 件合格、失敗 0、45 件スキップ（実モデル・スクリーンショット用のオプトイン、データ依存の 2 件、モバイルプロジェクトでのデスクトップ専用テスト） |
 | Playwright デモモード | 16 件合格、2 件スキップ（オプトインの UX ツアー） |
-| VS Code 1.148 上での拡張機能 | 統合テスト 10 ステップすべて合格 |
+| VS Code 1.150 上での拡張機能 | 統合テスト 13 ステップすべて合格 |
 | ゼロからのクリーンインストール | 合格（[docs/INSTALL.md](docs/INSTALL.md#verified-clean-installation-2026-12-03)） |
 | GitHub Actions | api・sdk-python・web・ブラウザ E2E のジョブがすべて成功 |
 

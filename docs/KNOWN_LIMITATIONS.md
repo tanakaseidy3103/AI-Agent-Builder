@@ -1,6 +1,7 @@
 # Known limitations
 
-Updated 2026-11-09. Each item is backed by a test, a benchmark file or a direct observation.
+Last reviewed 2026-11-09; VS Code compatibility note updated 2026-12-12. Each item is backed by a test,
+a benchmark file or a direct observation.
 
 ## Product
 
@@ -24,7 +25,7 @@ Updated 2026-11-09. Each item is backed by a test, a benchmark file or a direct 
   retried). Cancellation is checked between nodes, so a running node finishes first.
 - Workflows: no loops, webhook/schedule triggers or email/chat channels; HTTP only to allowlisted hosts; n8n import/export
   is a tested foundation, not verified against a running n8n. Details: [workflows.md](workflows.md#not-implemented).
-- VS Code extension: tested in VS Code 1.148; **not yet run in Cursor**.
+- VS Code extension: tested in VS Code 1.150; **not yet run in Cursor**.
 
 ## UX / localization
 

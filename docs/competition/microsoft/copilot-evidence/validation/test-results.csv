@@ -1,0 +1,11 @@
+date,area,command_or_test,environment,actual_result,status,evidence,notes
+2026-12-12,VS Code extension unit,"npm.cmd test --workspace apps/vscode",Node/TypeScript workspace,"11 passed",PASSED,phase-3-results.md,"Recorded final Phase 3 source state; not rerun for this docs-only task"
+2026-12-12,VS Code production build,"npm.cmd run build --workspace apps/vscode",TypeScript,"Build passed",PASSED,phase-3-results.md,"Recorded final Phase 3 source state; not rerun for this docs-only task"
+2026-12-12,VS Code integration,"npm.cmd run test:vscode --workspace apps/vscode",VS Code 1.150; mocked LLM API; Docker sandbox,"13 steps passed",PASSED,phase-3-results.md,"Prior actual run; raw log not retained here"
+2026-12-12,Backend context/API/pipeline,"python -m pytest -q tests/test_project_context.py tests/test_api.py tests/test_pipeline.py",apps/api virtual environment,"116 passed; 1 existing Starlette httpx deprecation warning",WARNING,phase-3-results.md,"Passed with warning; not rerun for this docs-only task"
+2026-12-12,VSIX packaging,"npm.cmd run package --workspace apps/vscode",VS Code extension workspace,"9-file package produced; 20.5 KB",PASSED,phase-3-results.md,"Package was removed after verification"
+2026-12-12,Cursor Skill discovery/invocation,Not run,Cursor not installed,No result,NOT RUN,../../ecosystem-assessment.md,"Do not claim Cursor end-to-end verification"
+2026-12-12,GitHub Copilot Skill discovery/invocation,Not run,No Copilot target test,No result,NOT RUN,../../ecosystem-assessment.md,"Standards documentation is not a host integration test"
+2026-12-12,Microsoft 365 Copilot account workflows,Not run,Account-specific evidence deferred,No result,NOT RUN,../microsoft-365-copilot/workflows.md,"Proposed prompts are not evidence of use"
+2026-12-12,Azure/Entra/Graph integration,Not run,No product integration,No result,NOT RUN,../../ecosystem-assessment.md,"No integration is claimed"
+2026-12-12,VS Code extension unit,"npm.cmd test --workspace apps/vscode",Current workspace,"10 passed",PASSED,,"Observed today; distinct run from the historical Phase 3 result"

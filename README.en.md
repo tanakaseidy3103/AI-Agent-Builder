@@ -274,17 +274,18 @@ cd packages/sdk-python && PYTHONPATH=. python -m pytest tests -q   # Python SDK
 cd apps/api && .venv/Scripts/python.exe -u scripts/e2e_real_ollama.py   # real model + sandbox + independent oracle
 ```
 
-Latest results (2026-12-03, branch `feature/workflow-automation`, Windows 11, Docker 29.9.2, real sandbox; no real model
-generation was run, every model reply came from FakeProvider or the scripted server labelled `MOCKED LLM`):
+Focused local results refreshed on 2026-12-12 (branch `feature/vscode-first-experience`, Windows 11, Docker 29.9.2,
+real sandbox); browser, Demo Mode, UGREEN Skill, clean-install and CI rows retain their 2026-12-03 evidence. No real model generation was run:
+every model reply came from FakeProvider or the scripted server labelled `MOCKED LLM`.
 
 | Suite | Result |
 |---|---|
 | Backend (`pytest`) | 459 passed, 1 skipped (a symlink test that needs admin rights on Windows) |
-| Web + VS Code extension + contracts | 100 + 5 + 1 passed; production build OK |
+| Web + VS Code extension + contracts | 100 + 10 + 1 passed; production build OK |
 | Python SDK, UGREEN Skill package | 6 passed, 29 passed |
 | Playwright local, desktop + mobile (real API and sandbox, mocked LLM) | 81 passed, 0 failed, 45 skipped (opt-in real-model and screenshot specs, 2 data-dependent tests, desktop-only specs on the mobile project) |
 | Playwright Demo Mode | 16 passed, 2 skipped (opt-in UX tour) |
-| VS Code extension inside VS Code 1.148 | 10 of 10 integration steps passed |
+| VS Code extension inside VS Code 1.150 | 13 of 13 integration steps passed |
 | Clean installation from scratch | passed ([docs/INSTALL.md](docs/INSTALL.md#verified-clean-installation-2026-12-03)) |
 | GitHub Actions | api, sdk-python, web and browser E2E jobs green |
 
@@ -368,7 +369,7 @@ tests and gaps: [docs/NAS_PROJECT_MEMORY.md](docs/NAS_PROJECT_MEMORY.md).
 - The Studio has no user accounts or multi-tenant isolation; only Demo Mode may be exposed.
 - Generation jobs and workflow executions run inside the API process; a restart interrupts them.
 - Cursor: the export adapter and the extension are built for it, but neither has been run in Cursor yet (not installed
-  on the development machine). The extension is tested in VS Code 1.148.
+  on the development machine). The extension is tested in VS Code 1.150.
 - Workflows: no loops, webhook/schedule triggers, email/chat channels or live n8n API integration; n8n import/export is
   tested with hand-written documents in n8n's format, not against a running n8n ([details](docs/workflows.md#not-implemented)).
 - The OpenAI-compatible provider is tested against a local compatible server; no call to a paid hosted provider was made.
