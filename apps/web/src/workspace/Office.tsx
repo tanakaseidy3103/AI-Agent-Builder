@@ -71,7 +71,7 @@ function Bars() {
   return <span aria-hidden="true" className="agent-bars inline-flex h-2.5 items-end gap-[2px]"><i /><i /><i /></span>;
 }
 
-const STATE_TEXT: Record<AgentState, string> = { working: "text-accent-ink", done: "text-ok", failed: "text-bad", waiting: "text-faint" };
+const STATE_TEXT: Record<AgentState, string> = { working: "text-accent-ink", done: "text-ok", failed: "text-bad", waiting: "text-mute" };
 const center = (i: number) => `${(i + 0.5) * 20}%`;
 
 /** The office floor: who is working, who is waiting, what is done, and the real handoffs between them. */
@@ -92,13 +92,13 @@ export function OfficeStage({ job, selected, onSelect, awaitingApproval = false 
 
   return (
     <section aria-label={t("office.title")} className="border-b border-line bg-panel">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 sm:px-6">
-        <h2 className="text-[13px] font-semibold text-ink">{t("office.title")}</h2>
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3 sm:px-6">
+        <h2 className="text-sm font-semibold tracking-tight text-ink">{t("office.title")}</h2>
         {awaitingApproval ? <Pill tone="warn">{t("plan.awaiting")}</Pill> : job ? <StatusPill status={job.status} /> : <Pill>{t("office.idle")}</Pill>}
         <span className="ml-auto truncate font-mono text-[11px] text-faint">{job?.provider ?? ""}</span>
       </header>
 
-      <ol aria-label={t("office.roles")} className="relative mx-auto mt-3 grid max-w-3xl grid-cols-5 px-2 sm:px-4">
+      <ol aria-label={t("office.roles")} className="relative mx-auto mt-4 grid max-w-3xl grid-cols-5 px-2 sm:px-4">
         {/* track between stations; a segment lights up once work has really passed through it */}
         {ROLE_ORDER.slice(0, -1).map((r, i) => (
           <span key={r} aria-hidden="true" className={`absolute top-[22px] h-px ${views[i].state !== "waiting" && views[i + 1].state !== "waiting" ? "bg-line-strong" : "bg-line"}`}

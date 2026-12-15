@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { DEMO, api, demoCode, parseTime, setDemoCode, type DemoStatus, type FailureCategory, type Job, type Models, type VersionDetail } from "../api";
 import { useLang, useT, type Key } from "../i18n";
 import { useJob } from "./hooks";
-import { Pencil, Retry, Send, Spark } from "./icons";
+import { Pencil, Retry, Send } from "./icons";
 import { Button, ErrorNote, StatusPill, field, sectionTitle } from "./kit";
 import { PlanReview, type PlanOut } from "./PlanReview";
 import { UseAgent } from "./UseAgent";
@@ -82,17 +82,17 @@ export function Session({ requests, onSubmit, onOpen, openId, draft, onAwaitingA
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6">
           {requests.length === 0 && (
-            <section className="space-y-6 pt-6 sm:pt-14">
-              <div className="space-y-2">
-                <p className="flex items-center gap-1.5 text-xs font-medium text-accent-ink"><Spark size={13} />{t("ws.kicker")}</p>
+            <section className="space-y-7 pt-2 sm:pt-6">
+              <div className="space-y-3 border-l-2 border-accent pl-4">
+                <p className="text-xs font-medium tracking-wide text-accent-ink">{t("ws.kicker")}</p>
                 <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">{t("ws.title")}</h1>
                 <p className="max-w-2xl text-sm leading-relaxed text-mute">{t("ws.body")}</p>
               </div>
-              <div className="grid gap-3 sm:grid-cols-3" aria-label={t("flow.title")}>
+              <div className="grid overflow-hidden rounded-lg border border-line bg-panel sm:grid-cols-3" aria-label={t("flow.title")}>
                 {([["hero.step1", "1"], ["hero.step2", "2"], ["hero.step3", "3"]] as [Key, string][]).map(([k, n]) => (
-                  <div key={k} className="flex items-start gap-2.5 rounded-lg border border-line bg-panel px-3.5 py-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/15 text-[11px] font-bold text-accent-ink">{n}</span>
-                    <span className="text-[12.5px] leading-snug text-ink">{t(k)}</span>
+                  <div key={k} className="flex items-start gap-3 border-b border-line px-4 py-3 last:border-b-0 sm:border-b-0 sm:border-r sm:last:border-r-0">
+                    <span aria-hidden="true" className="font-mono text-xs font-semibold text-accent-ink">0{n}</span>
+                    <span className="text-[13px] leading-snug text-ink">{t(k)}</span>
                   </div>
                 ))}
               </div>
@@ -101,16 +101,16 @@ export function Session({ requests, onSubmit, onOpen, openId, draft, onAwaitingA
                 <div className="grid gap-2 sm:grid-cols-2">
                   {SAMPLES[lang].map((x) => (
                     <button key={x.title} type="button" onClick={() => { setPrompt(x.prompt); inputRef.current?.focus(); }}
-                      className="group rounded-md border border-line bg-panel px-3 py-2.5 text-left transition-colors hover:border-accent/40 hover:bg-raised">
-                      <span className="block text-[13px] font-medium text-ink">{x.title}</span>
-                      <span className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-mute">{x.prompt}</span>
+                      className="group rounded-lg border border-line bg-canvas px-4 py-3 text-left transition-colors hover:border-accent/40 hover:bg-panel">
+                      <span className="block text-[13px] font-semibold text-ink group-hover:text-accent-ink">{x.title}</span>
+                      <span className="mt-1 line-clamp-2 text-xs leading-relaxed text-mute">{x.prompt}</span>
                     </button>
                   ))}
                 </div>
               </div>
-              <section aria-label={t("tips.title")} className="rounded-lg border border-line bg-panel px-4 py-3">
+              <section aria-label={t("tips.title")} className="border-t border-line pt-4">
                 <h2 className={`${sectionTitle} mb-1.5`}>{t("tips.title")}</h2>
-                <ul className="list-disc space-y-1 pl-5 text-[12.5px] leading-snug text-mute">
+                <ul className="list-disc space-y-1 pl-5 text-[12.5px] leading-relaxed text-mute">
                   {(["tips.1", "tips.2", "tips.3", "tips.4"] as Key[]).map((k) => <li key={k}>{t(k)}</li>)}
                 </ul>
               </section>
