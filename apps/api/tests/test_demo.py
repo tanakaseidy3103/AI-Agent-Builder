@@ -126,6 +126,10 @@ def test_full_flow_and_visitor_isolation(make):
     z = client.get(f"/demo/versions/{vid}/export/claude-code", headers=a)
     assert z.status_code == 200 and zipfile.ZipFile(io.BytesIO(z.content)).namelist()
     assert any(s["latest"]["id"] == vid for s in client.get("/demo/skills", headers=a).json())
+    evaluation = client.get("/demo/evaluations", headers=a).json()[0]["versions"][0]
+    assert evaluation["sandbox_status"] == "ran"
+    assert evaluation["tests_skipped"] == 0
+    assert evaluation["success_rate"] == 1
     # visitor B sees nothing of A, and gets the same 404 as for an id that does not exist
     for path in (f"/demo/jobs/{job['id']}", f"/demo/versions/{vid}", f"/demo/versions/{vid}/files/SKILL.md",
                  f"/demo/versions/{vid}/export/claude-code", f"/demo/events?run_id={job['id']}"):
@@ -144,6 +148,23 @@ def test_owner_can_rerun_tests_of_own_version(make):
     vid = generate_and_wait(client, app, a)["skill_version_id"]
     r = client.post(f"/demo/versions/{vid}/validate", headers=a)
     assert r.status_code == 200 and r.json()["status"] == "verified"
+
+
+def test_demo_evaluations_report_incomplete_sandbox(make):
+    client, app, factory = make()
+    headers = session(client)
+    version_id = generate_and_wait(client, app, headers)["skill_version_id"]
+    with factory() as s:
+        run = s.scalar(select(ValidationRun).where(ValidationRun.skill_version_id == version_id))
+        run.report = {**run.report, "sandbox": {"status": "error"}, "tests": [
+            {"status": "pass"}, {"status": "skip"}, {"status": "error"},
+        ]}
+        run.tests_total, run.tests_passed = 3, 1
+        s.commit()
+    result = client.get("/demo/evaluations", headers=headers).json()[0]["versions"][0]
+    assert result["sandbox_status"] == "error"
+    assert result["tests_skipped"] == 1
+    assert result["success_rate"] is None
 
 
 def test_examples_are_visible_to_everyone_but_read_only(make, tmp_path):

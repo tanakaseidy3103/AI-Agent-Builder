@@ -68,6 +68,42 @@ def test_revalidate_records_new_run(client, code_version):
     assert r["status"] == "verified" and r["report"]["static"]["failed"] == 0
 
 
+@pytest.mark.parametrize("sandbox_status,expected_rate", [("error", None), ("ran", 0.75)])
+def test_evaluations_report_sandbox_status_and_skipped_tests(client, code_version, factory, sandbox_status, expected_rate):
+    from sqlalchemy import select
+    from app.models import ValidationRun
+
+    with factory() as s:
+        run = s.scalar(select(ValidationRun).where(ValidationRun.skill_version_id == code_version))
+        run.report = {**run.report, "sandbox": {"status": sandbox_status}, "tests": [
+            {"status": "pass"}, {"status": "skip"}, {"status": "error"},
+        ]}
+        run.tests_total, run.tests_passed = 3, 1
+        s.commit()
+    result = client.get("/studio/evaluations").json()[0]["versions"][0]
+    assert result["sandbox_status"] == sandbox_status
+    assert result["tests_skipped"] == 1
+    assert result["success_rate"] == expected_rate
+
+
+@pytest.mark.parametrize("report,expected_status", [
+    ({"criteria": []}, None),
+    ({"criteria": [], "sandbox": {"status": "ran"}, "tests": []}, "ran"),
+])
+def test_evaluations_preserve_unknown_legacy_evidence(client, code_version, factory, report, expected_status):
+    from sqlalchemy import select
+    from app.models import ValidationRun
+
+    with factory() as s:
+        run = s.scalar(select(ValidationRun).where(ValidationRun.skill_version_id == code_version))
+        run.report = report
+        s.commit()
+    result = client.get("/studio/evaluations").json()[0]["versions"][0]
+    assert result["sandbox_status"] == expected_status
+    assert result["tests_skipped"] is None
+    assert result["success_rate"] is None
+
+
 @pytest.mark.parametrize("target,expected", [
     ("claude-code", "react-performance-analyzer/SKILL.md"),
     ("codex", "react-performance-analyzer/SKILL.md"),

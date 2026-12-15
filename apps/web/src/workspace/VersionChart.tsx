@@ -8,10 +8,7 @@ import { useT, type Key } from "../i18n";
 
 const MARK: Record<string, [string, string]> = { verified: ["✓", "text-ok"], validated: ["!", "text-warn"], validation_failed: ["✗", "text-bad"] };
 
-export const passShare = (v: EvalVersion) => {
-  const total = v.tests_total + v.evals_total;
-  return total ? (v.tests_passed + v.evals_passed) / total : null; // null: nothing was executed (e.g. failed before the sandbox)
-};
+export const passShare = (v: EvalVersion) => v.sandbox_status === "ran" ? v.success_rate : null;
 
 export function VersionChart({ name, versions }: { name: string; versions: EvalVersion[] }) {
   const t = useT();
@@ -26,7 +23,10 @@ export function VersionChart({ name, versions }: { name: string; versions: EvalV
         {rows.map((v) => {
           const share = passShare(v);
           const pct = share === null ? null : Math.round(share * 100);
-          const tip = `v${v.version} · ${t(`st.${v.status}` as Key)} · ${t("ev.counts", { tp: v.tests_passed, tt: v.tests_total, ep: v.evals_passed, et: v.evals_total })}`;
+          const counts = v.sandbox_status === "ran"
+            ? t("ev.counts", { tp: v.tests_passed, tt: v.tests_total, ep: v.evals_passed, et: v.evals_total })
+            : t(v.sandbox_status === "not_run" ? "ev.notRun" : "ev.notCompleted");
+          const tip = `v${v.version} · ${t(`st.${v.status}` as Key)} · ${counts}`;
           return (
             <div key={v.version_id} className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end" title={tip}>
               <span className="mb-1 text-[12px] tabular-nums text-ink">{pct === null ? "—" : `${pct}%`}</span>
@@ -56,7 +56,7 @@ export function VersionChart({ name, versions }: { name: string; versions: EvalV
               const s = passShare(v);
               return (
                 <tr key={v.version_id}><td className="font-mono">v{v.version}</td><td>{s === null ? "—" : `${Math.round(s * 100)}%`}</td>
-                  <td>{v.tests_passed}/{v.tests_total}</td><td>{v.evals_passed}/{v.evals_total}</td><td>{t(`st.${v.status}` as Key)}</td></tr>
+                  <td>{v.tests_passed}/{v.tests_total}</td><td>{v.sandbox_status === "ran" ? `${v.evals_passed}/${v.evals_total}` : t("ev.notCompleted")}</td><td>{t(`st.${v.status}` as Key)}</td></tr>
               );
             })}
           </tbody>

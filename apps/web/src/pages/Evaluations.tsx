@@ -64,7 +64,8 @@ export function Evaluations() {
         {q.data && shown.length === 0 && <Empty icon={<Flask size={16} />} title={t("ev.none")} />}
         <ul className="space-y-2">
           {shown.map((r) => {
-            const testsFailed = r.tests_total - r.tests_passed, evalsFailed = r.evals_total - r.evals_passed;
+            const testsFailed = r.tests_skipped == null ? null : r.tests_total - r.tests_passed - r.tests_skipped;
+            const evalsFailed = r.evals_total - r.evals_passed;
             return (
               <li key={r.version_id} className={card} data-testid={`eval-${r.slug}-${r.version}`}>
                 <details className="group">
@@ -73,10 +74,18 @@ export function Evaluations() {
                       <span className="block truncate text-[13px] font-medium text-ink">{r.name}</span>
                       <span className="block truncate font-mono text-[11px] text-faint">{r.slug}@{r.version} · {r.model ?? "—"} · {when(r.validated_at)}</span>
                     </span>
-                    <Ladder levels={reached(r.status, r.criteria, r.tests_total + r.evals_total > 0)} origin={r.origin} />
+                    <Ladder levels={reached(r.status, r.criteria, r.sandbox_status === "ran")} origin={r.origin} />
                     <span className="text-[12px] tabular-nums text-mute">
-                      {t("ev.tests")} <b className="text-ok" title={t("ev.passed")}>✓ {r.tests_passed}</b>{testsFailed > 0 && <> <b className="text-bad" title={t("ev.failed")}>✗ {testsFailed}</b></>}
-                      {" · "}{t("ev.cases")} <b className="text-ok" title={t("ev.passed")}>✓ {r.evals_passed}</b>{evalsFailed > 0 && <> <b className="text-bad" title={t("ev.failed")}>✗ {evalsFailed}</b></>}
+                      {t("ev.tests")} {r.tests_total === 0 ? <span>{t("ev.notRun")}</span> : <>
+                        <b className={r.tests_passed > 0 ? "text-ok" : "text-mute"} title={t("ev.passed")}>{r.tests_passed > 0 && "✓ "}{r.tests_passed}</b>
+                        {testsFailed != null && testsFailed > 0 && <> <b className="text-bad" title={t("ev.failed")}>✗ {testsFailed}</b></>}
+                        {r.tests_skipped != null && r.tests_skipped > 0 && <> <b className="text-mute" title={t("ev.skipped")}>{r.tests_skipped} {t("ev.skipped")}</b></>}
+                        {testsFailed == null && <> <span>{t("ev.resultsIncomplete")}</span></>}
+                      </>}
+                      {" · "}{t("ev.cases")} {r.evals_total === 0 ? <span>{t("ev.notRun")}</span> : r.sandbox_status !== "ran" ? <span>{t("ev.notCompleted")}</span> : <>
+                        <b className={r.evals_passed > 0 ? "text-ok" : "text-mute"} title={t("ev.passed")}>{r.evals_passed > 0 && "✓ "}{r.evals_passed}</b>
+                        {evalsFailed > 0 && <> <b className="text-bad" title={t("ev.failed")}>✗ {evalsFailed}</b></>}
+                      </>}
                     </span>
                     <StatusPill status={r.status} />
                   </summary>

@@ -26,7 +26,7 @@ from app.demo.models import DemoJob, DemoSession, now
 from app.demo.worker import GenerationWorker
 from app.models import AgentEventRow, ExportRecord, GenerationJob, Skill, SkillVersion, ValidationRun, audit
 from app.skills import adapters, storage
-from app.skills.evaluation import full_validation
+from app.skills.evaluation import evaluation_evidence, full_validation
 from app.skills.package import Manifest, safe_relpath
 
 TOKEN_PREFIX = "demo_"
@@ -272,11 +272,11 @@ def build_router(cfg: DemoSettings, factory: Callable[[], Session], worker: Gene
                 if not runs:
                     continue
                 r = runs[0]
-                total, passed = r.tests_total + r.evals_total, r.tests_passed + r.evals_passed
                 rows.append({"version_id": v.id, "version": v.version, "status": v.status, "kind": v.kind,
                              "origin": v.manifest.get("origin", "generated"), "model": r.model, "runs": len(runs),
                              "tests_total": r.tests_total, "tests_passed": r.tests_passed, "evals_total": r.evals_total,
-                             "evals_passed": r.evals_passed, "success_rate": round(passed / total, 3) if total else None,
+                             "evals_passed": r.evals_passed,
+                             **evaluation_evidence(r.report, r.tests_total, r.tests_passed, r.evals_total, r.evals_passed),
                              "duration_ms": r.duration_ms, "validated_at": r.created_at, "criteria": r.report.get("criteria", []),
                              "repair_rounds": r.report.get("repair_rounds")})
             if rows:

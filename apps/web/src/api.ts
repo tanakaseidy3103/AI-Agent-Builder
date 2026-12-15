@@ -60,6 +60,7 @@ export interface Criterion { id: string; passed: boolean; detail: string }
 export interface EvalVersion {
   version_id: string; version: string; status: VersionStatus; kind: string; origin: string; model: string | null; runs: number;
   tests_total: number; tests_passed: number; evals_total: number; evals_passed: number; success_rate: number | null;
+  tests_skipped: number | null; sandbox_status: Report["sandbox"]["status"] | null;
   duration_ms: number; validated_at: string; criteria: Criterion[]; repair_rounds: number | null;
 }
 export interface EvalSkill { slug: string; name: string; versions: EvalVersion[] }

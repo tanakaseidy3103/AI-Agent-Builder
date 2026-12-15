@@ -48,6 +48,25 @@ STATIC_CATEGORIES = [("python.syntax", "syntax"), ("python.policy", "policy"), (
                      ("manifest.", "spec_error"), ("skill_md.", "spec_error"), ("structure.", "spec_error")]
 
 
+def evaluation_evidence(report: dict, tests_total: int, tests_passed: int, evals_total: int, evals_passed: int) -> dict:
+    sandbox_report = report.get("sandbox")
+    sandbox_status = sandbox_report.get("status") if isinstance(sandbox_report, dict) else None
+    tests = report.get("tests")
+    skipped = None
+    if isinstance(tests, list) and len(tests) == tests_total:
+        statuses = [test.get("status") if isinstance(test, dict) else None for test in tests]
+        if all(status in ("pass", "fail", "error", "skip") for status in statuses) and statuses.count("pass") == tests_passed:
+            skipped = statuses.count("skip")
+    evals = report.get("evals")
+    rate = None
+    if sandbox_status == "ran" and skipped is not None and isinstance(evals, list) and len(evals) == evals_total:
+        statuses = [case.get("status") if isinstance(case, dict) else None for case in evals]
+        total = tests_total - skipped + evals_total
+        if total and all(status in ("pass", "fail") for status in statuses) and statuses.count("pass") == evals_passed:
+            rate = round((tests_passed + evals_passed) / total, 3)
+    return {"sandbox_status": sandbox_status, "tests_skipped": skipped, "success_rate": rate}
+
+
 def failure_category(report: dict) -> str:
     """One category per report, so benchmark rows and the UI can tell failure kinds apart."""
     if report["status"] == "verified":

@@ -154,8 +154,10 @@ export function Overview() {
                   <a href={href("code", v.version_id, "validation")} className="flex min-h-6 items-center justify-between gap-2 text-[13px] text-ink hover:text-accent-ink">
                     <span className="truncate font-mono">{v.slug}@{v.version}</span><StatusPill status={v.status} />
                   </a>
-                  <Ladder levels={reached(v.status, v.criteria, v.tests_total + v.evals_total > 0)} origin={v.origin} />
-                  <p className="text-[12px] text-faint">{t("ev.counts", { tp: v.tests_passed, tt: v.tests_total, ep: v.evals_passed, et: v.evals_total })} · {when(v.validated_at)}</p>
+                  <Ladder levels={reached(v.status, v.criteria, v.sandbox_status === "ran")} origin={v.origin} />
+                  <p className="text-[12px] text-faint">{v.sandbox_status === "ran"
+                    ? t("ev.counts", { tp: v.tests_passed, tt: v.tests_total, ep: v.evals_passed, et: v.evals_total })
+                    : t(v.sandbox_status === "not_run" ? "ev.notRun" : "ev.notCompleted")} · {when(v.validated_at)}</p>
                 </li>
               ))}
             </ul>

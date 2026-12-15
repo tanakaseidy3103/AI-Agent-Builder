@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LangProvider, type Lang } from "../i18n";
 import { App } from "../App";
@@ -17,6 +17,7 @@ const skillRows = [{ id: "s1", slug: "react-perf", name: "React Perf", descripti
   latest: { id: "v1", skill_id: "s1", slug: "react-perf", version: "0.1.0", kind: "code", status: "verified", file_count: 2, created_at: "2026-11-06T08:00:20Z" } }];
 let projectCalls: string[] = [];
 let generateBodies: { prompt: string; refine_version_id?: string }[] = [];
+let evalSandboxStatus: "ran" | "error" = "ran";
 const report = {
   status: "verified", duration_ms: 900, failure_category: "none", repair_rounds: 0,
   static: { passed: 1, failed: 0, warnings: 0, checks: [{ id: "manifest.schema", status: "pass", message: "ok", hint: null }] },
@@ -68,7 +69,7 @@ function router(url: string, init?: RequestInit) {
   if (url === "/api/studio/jobs") return json(jobPolls > 1 ? [{ id: "j1", status: "completed", provider: "ollama:test", prompt: "Laravel", skill_version_id: current.id, stages: [] }] : []);
   if (url === "/api/studio/skills") return json(skillRows);
   if (url === "/api/studio/evaluations") return json([{ slug: "react-perf", name: "React Perf", versions: [{ version_id: "v1", version: "0.1.0",
-    status: "verified", kind: "code", origin: "generated", model: "ollama:test", runs: 1, tests_total: 3, tests_passed: 3, evals_total: 2,
+    status: "verified", kind: "code", origin: "generated", model: "ollama:test", runs: 1, tests_total: 3, tests_passed: 3, tests_skipped: 0, sandbox_status: evalSandboxStatus, evals_total: 2,
     evals_passed: 2, success_rate: 1, duration_ms: 900, validated_at: "2026-11-06T08:00:20Z", criteria: report.criteria, repair_rounds: 0 }] }]);
   if (url === "/api/studio/agents") return json([{ id: "tester", name: "Tester", role: "r", state: "failed", current_run: "j1", runs: 1, recent: [events[2]] }]);
   if (url === "/api/studio/skills/s1" && init?.method === "DELETE") { deleted.push("s1"); return new Response(null, { status: 204 }); }
@@ -101,6 +102,7 @@ beforeEach(() => {
   deleted = [];
   projectCalls = [];
   generateBodies = [];
+  evalSandboxStatus = "ran";
   current = version;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => router(url, init)));
 });
@@ -114,6 +116,12 @@ function renderStudio(lang: Lang = "en", route = "#/studio") {
   window.location.hash = route;
   render(<QueryClientProvider client={client}><LangProvider lang={lang}><App /></LangProvider></QueryClientProvider>);
 }
+
+it.each(["#/overview", "#/agents"])("does not claim the sandbox ran on %s when it reported an error", async (route) => {
+  evalSandboxStatus = "error";
+  renderStudio("en", route);
+  await waitFor(() => expect(document.querySelector('[data-level="tested"]')?.getAttribute("data-reached")).toBe("false"));
+});
 
 async function createFromTemplate() {
   fireEvent.click(screen.getByRole("button", { name: /^Laravel bug finder/ }));

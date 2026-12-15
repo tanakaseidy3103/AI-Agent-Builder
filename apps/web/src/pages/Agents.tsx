@@ -98,7 +98,7 @@ function AgentCard({ s, ev, prompt, onEdit, onDelete }: {
         <StatusPill status={v.status} />
       </div>
       <p className="line-clamp-2 text-[12.5px] text-mute">{s.description}</p>
-      {ev ? <Ladder levels={reached(v.status, ev.criteria, ev.tests_total + ev.evals_total > 0)} origin={ev.origin} /> : <p className="text-[11px] text-faint">{t("ag.noEval")}</p>}
+      {ev ? <Ladder levels={reached(v.status, ev.criteria, ev.sandbox_status === "ran")} origin={ev.origin} /> : <p className="text-[11px] text-faint">{t("ag.noEval")}</p>}
       <p className="flex flex-wrap gap-x-3 text-[11px] text-faint">
         <span className="font-mono">{ev?.model ?? "—"}</span><span>{t("ag.updated")} {when(v.created_at)}</span>
       </p>

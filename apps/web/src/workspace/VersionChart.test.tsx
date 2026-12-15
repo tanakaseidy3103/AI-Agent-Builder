@@ -8,12 +8,14 @@ afterEach(cleanup);
 
 const v = (version: string, status: EvalVersion["status"], tp: number, tt: number, ep: number, et: number, at: string): EvalVersion => ({
   version_id: version, version, status, kind: "code", origin: "generated", model: "m", runs: 1, tests_total: tt, tests_passed: tp,
-  evals_total: et, evals_passed: ep, success_rate: null, duration_ms: 1, validated_at: at, criteria: [], repair_rounds: 0,
+  tests_skipped: 0, sandbox_status: "ran", evals_total: et, evals_passed: ep, success_rate: tt + et ? Math.round((tp + ep) / (tt + et) * 1000) / 1000 : null,
+  duration_ms: 1, validated_at: at, criteria: [], repair_rounds: 0,
 });
 
 it("share of real checks passed; null when nothing ran (never shown as 0%)", () => {
   expect(passShare(v("0.1.0", "validated", 2, 3, 1, 3, "a"))).toBe(0.5);
   expect(passShare(v("0.1.0", "validation_failed", 0, 0, 0, 0, "a"))).toBeNull();
+  expect(passShare({ ...v("0.1.0", "validated", 1, 3, 0, 2, "a"), sandbox_status: "error", success_rate: null })).toBeNull();
 });
 
 it("bars in version order, with a table view carrying the same numbers and plain status labels", () => {

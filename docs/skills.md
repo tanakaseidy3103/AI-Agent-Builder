@@ -77,6 +77,11 @@ Job statuses: `draft` → `generating` → `completed` | `failed`.
 An instruction-only Skill can never be `verified`: nothing executable exists to test. Re-validating while the sandbox
 is unavailable keeps the stored status (HTTP 503).
 
+The Studio and demo evaluation summaries report the recorded sandbox status and skipped-test count. Missing or
+inconsistent historical test details are reported as unknown rather than being counted as failures. A sandbox error
+does not mean its evaluation cases completed, even when case records exist. The success rate excludes skipped tests
+and is unavailable when the sandbox did not complete or the underlying records are incomplete.
+
 ## 3. Validation (Implemented) — `app/skills/validation.py`, `app/skills/sandbox.py`
 
 Static (never executes code): structure/paths/limits, manifest schema, frontmatter ↔ id, I/O schemas, permissions,
